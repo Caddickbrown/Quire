@@ -134,6 +134,7 @@ struct SearchScreen: View {
     /// `q.writing(20)` as a UIFont, for the field.
     private func fieldFont(italic: Bool) -> UIFont {
         if q.isMarathon { return QuireFont.uiArchivo(20) }
+        if q.writingFont == "Inter" { return QuireFont.uiInter(18, italic: italic) }
         let base = UIFont(name: italic ? "Newsreader16pt-Italic" : "Newsreader16pt-Regular", size: 20) ?? .systemFont(ofSize: 20)
         return UIFontMetrics(forTextStyle: .body).scaledFont(for: base)
     }

@@ -58,6 +58,8 @@ does.
 ```
 Cargo.toml          workspace: core, tui, linux/src-tauri, bindings (default members: core, tui)
 themes.json         the looks — one source. core/src/themes.rs compiles it in.
+                    Optional fields only some looks use: Marathon's signal/flag, Press's
+                    display_font/texture/dot_*, Stipple's band*/dither*/motion, and desk.
 install.sh          Linux + macOS installer (bash 3.2). Asks TUI / GUI / both;
                     detect jnl/Nook/Wander + their folders → ask everything →
                     back up → on Linux x86_64/arm64 download the latest release
@@ -253,7 +255,13 @@ legacy/             Nook and Wander, kept for reference: nothing builds from the
   `QUIRE_SETTINGS_PAGE`. Motion lives in `Design/QuireMotion.swift` (QMotion timings,
   QHaptic, arrival via `qArrivalRoot`/`qArrive`, and the small moments); it is app-only,
   so `QuireTheme.swift` (shared with the widget) never references it. The iPhone design reads colours from `themes.json`; the
-  Marathon themes are a look, not a palette (`QuireTheme.isMarathon`).
+  Marathon themes are a look, not a palette (`QuireTheme.isMarathon`); so are Press (`isPress`: the paper
+  `QPaper`, the dot screen `QDotScreen`/`QDotRule`/`QDotDisc`, accent = ink and `spotColor` for stars and +)
+  and Stipple (`isStipple`: Inter, the details row, the dithered band and drift in `Design/QuireStipple.swift`,
+  the timeline `QTimelineStop`). They are asked for by their fields, not their ids. A theme's `desk` field
+  picks the monitor's layout (`Design/DeskLooks.swift`: Press's broadsheet, Stipple's three columns); without
+  it the monitor keeps the usual desk. Ink-only pictures with red in them draw it in the accent through
+  `Views/TwoInk.metal` (`qTwoInk`), black and grey staying ink.
   iOS external-display presentation is a desk mode (`Design/DeskViews.swift`, in Quire's
   design, following the phone's theme) that follows the active entry/editor (the iPhone
   composer and reader publish to it) or browse list; `,` opens `ExternalSettings.swift`

@@ -87,6 +87,8 @@ struct ExternalDisplayRoot: View {
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
+            // Press's paper over the whole monitor, footer and all.
+            .overlay { QPaper() }
         }
         .ignoresSafeArea()
         .environment(\.quire, q)

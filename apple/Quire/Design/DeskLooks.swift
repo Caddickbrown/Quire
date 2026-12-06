@@ -169,7 +169,6 @@ struct DeskBroadsheet: View {
         .padding(.top, 40 * u)
         .padding(.horizontal, (browsing ? 160 : 260) * u)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .overlay { QPaper().ignoresSafeArea() }
     }
 
     /// The mark and "Quire", the date, and where you are.

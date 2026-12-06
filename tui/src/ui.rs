@@ -329,23 +329,34 @@ fn braille_mark(f: &mut Frame, r: Rect, p: &Palette) {
     put_lines(f, r, lines);
 }
 
-/// Stipple's details row: Date │ Time │ Words │ Status.
-fn details_row(e: &Entry, p: &Palette) -> Line<'static> {
+/// Stipple's details row: Date │ Time │ Words │ Status, wrapped onto a second
+/// line where the pane is too narrow for one.
+fn details_rows(e: &Entry, p: &Palette, width: usize) -> Vec<Line<'static>> {
     let status = match (e.source.as_str(), &e.split) {
         ("inbox", _) => "Draft".to_string(),
         (_, Some(t)) => format!("Filed @{}", t),
         _ => "Filed".to_string(),
     };
     let date = stats::parse_date(&e.date).map(|d| d.format("%a %-d %b %Y").to_string()).unwrap_or_else(|| e.date.clone());
-    let mut v = vec![Span::styled("       ", p.ink())];
-    for (i, (k, val)) in [("Date", date), ("Time", e.time.clone()), ("Words", e.words.to_string()), ("Status", status)].into_iter().enumerate() {
-        if i > 0 {
-            v.push(Span::styled("  │  ", p.line()));
+    let indent = "       ";
+    let mut lines: Vec<Vec<Span<'static>>> = vec![vec![Span::styled(indent, p.ink())]];
+    let mut used = 0usize;
+    for (k, val) in [("Date", date), ("Time", e.time.clone()), ("Words", e.words.to_string()), ("Status", status)] {
+        let cell = k.width() + 1 + val.width();
+        if used > 0 && used + 5 + cell > width.saturating_sub(indent.len()) {
+            lines.push(vec![Span::styled(indent, p.ink())]);
+            used = 0;
         }
-        v.push(Span::styled(format!("{} ", k), p.muted()));
-        v.push(Span::styled(val, p.ink()));
+        let line = lines.last_mut().unwrap();
+        if used > 0 {
+            line.push(Span::styled("  │  ", p.line()));
+            used += 5;
+        }
+        line.push(Span::styled(format!("{} ", k), p.muted()));
+        line.push(Span::styled(val, p.ink()));
+        used += cell;
     }
-    Line::from(v)
+    lines.into_iter().map(Line::from).collect()
 }
 
 fn rule(f: &mut Frame, r: Rect, p: &Palette) {
@@ -809,13 +820,25 @@ fn browse(f: &mut Frame, r: Rect, app: &App) {
         lines.push(head);
         if p.look == Look::Stipple {
             // Stipple's details row under the title, as on the phone.
-            lines.push(details_row(e, p));
+            lines.extend(details_rows(e, p, pw as usize));
         }
         lines.push(Line::from(""));
         // As written: a line kept on disk with a guarding backslash reads without it.
         for line in unguard_body(&e.body).split('\n') {
-            for seg in wrap_text(line, (pw as usize).saturating_sub(8)) {
+            // A quote keeps its mark (and its theme's bar) on every line it wraps to.
+            let quote = line.strip_prefix("> ");
+            let segs = match quote {
+                Some(q) => wrap_text(q, (pw as usize).saturating_sub(10)).into_iter().map(|s| format!("> {s}")).collect(),
+                None => wrap_text(line, (pw as usize).saturating_sub(8)),
+            };
+            for (k, seg) in segs.into_iter().enumerate() {
                 let mut l = md::style_line(&seg, p, false);
+                // Stipple's “ opens a quote once; Press's bar runs down every line.
+                if k > 0 && p.look == Look::Stipple {
+                    if let Some(first) = l.spans.first_mut() {
+                        first.content = first.content.replacen('“', " ", 1).into();
+                    }
+                }
                 l.spans.insert(0, Span::styled("       ", p.ink()));
                 lines.push(l);
             }
