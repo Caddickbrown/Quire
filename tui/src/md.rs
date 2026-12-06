@@ -155,7 +155,31 @@ pub fn style_chars(line: &str, p: &Palette, dim: bool) -> Vec<(char, Style)> {
 
 /// A whole line as spans (runs of equal style).
 pub fn style_line(line: &str, p: &Palette, dim: bool) -> ratatui::text::Line<'static> {
-    spans_of(&style_chars(line, p, dim))
+    let mut chars = style_chars(line, p, dim);
+    quote_glyphs(&mut chars, p);
+    spans_of(&chars)
+}
+
+/// A quote's `> ` drawn as its theme's bar, cell for cell: Press's `▌░` (the
+/// bar in ink, the shade in the line colour) or Stipple's `“ `. Lines being
+/// edited keep the `>` they're typed with, so the composer only does this
+/// away from the caret.
+pub fn quote_glyphs(chars: &mut [(char, Style)], p: &Palette) {
+    use crate::theme::Look;
+    if p.look == Look::Plain {
+        return;
+    }
+    let lead = chars.iter().take_while(|(c, _)| *c == ' ' || *c == '\t').count();
+    if chars.get(lead).map(|c| c.0) != Some('>') || chars.get(lead + 1).map(|c| c.0) != Some(' ') {
+        return;
+    }
+    match p.look {
+        Look::Press => {
+            chars[lead] = ('▌', p.ink());
+            chars[lead + 1] = ('░', p.line());
+        }
+        _ => chars[lead] = ('“', p.muted()),
+    }
 }
 
 pub fn spans_of(chars: &[(char, Style)]) -> ratatui::text::Line<'static> {
@@ -182,6 +206,26 @@ mod tests {
 
     fn pal() -> Palette {
         Palette::from_theme(&theme("cinema"), true)
+    }
+
+    #[test]
+    fn quotes_take_their_themes_bar() {
+        let press = Palette::from_theme(&theme("press"), true);
+        let mut c = style_chars("> said", &press, false);
+        quote_glyphs(&mut c, &press);
+        assert_eq!((c[0].0, c[1].0, c[2].0), ('▌', '░', 's'));
+        assert_eq!(c[1].1, press.line());
+        let stipple = Palette::from_theme(&theme("stipple-night"), true);
+        let mut c = style_chars("> said", &stipple, false);
+        quote_glyphs(&mut c, &stipple);
+        assert_eq!(c[0].0, '“');
+        let mut c = style_chars("> said", &pal(), false);
+        quote_glyphs(&mut c, &pal());
+        assert_eq!(c[0].0, '>');
+        // Not a quote: left alone.
+        let mut c = style_chars("a > b", &press, false);
+        quote_glyphs(&mut c, &press);
+        assert_eq!(c[2].0, '>');
     }
 
     #[test]

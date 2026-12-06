@@ -4,7 +4,7 @@
 
 use crate::app::{day_label, noun, App, Hit, Modal, Pick, Screen};
 use crate::md;
-use crate::theme::Palette;
+use crate::theme::{Look, Palette};
 use quire_core::stats;
 use quire_core::{unguard_body, Entry};
 use ratatui::layout::Rect;
@@ -46,9 +46,18 @@ pub fn draw(f: &mut Frame, app: &mut App) {
 
     match app.screen {
         Screen::Today => {
-            masthead(f, app, head, &p, "today", plain(Line::from(Span::styled(stats::long_date(&app.today), p.muted()))));
-            rule(f, rule_row, &p);
-            today(f, body, app);
+            let date = plain(Line::from(Span::styled(stats::long_date(&app.today), p.muted())));
+            if shows_braille_mark(&p, area.width, area.height) {
+                // Stipple: the mark in braille beside the masthead and the
+                // figures, and the rule under them all.
+                braille_mark(f, Rect::new(inner.x, 0, BRAILLE_W, BRAILLE_MARK.len() as u16), &p);
+                masthead(f, app, Rect::new(inner.x + BRAILLE_W + 2, 0, inner.width.saturating_sub(BRAILLE_W + 2), 1), &p, "today", date);
+                today(f, Rect::new(inner.x, 2, inner.width, area.height.saturating_sub(4)), app, BRAILLE_W);
+            } else {
+                masthead(f, app, head, &p, "today", date);
+                rule(f, rule_row, &p);
+                today(f, body, app, 0);
+            }
             hints(f, app, hint_row, &p, &[("n", "new"), ("i", "inbox"), ("j", "journal"), ("/", "search"), ("r", "random"), ("l", "look back"), (",", "settings")], &[("?", "keys"), ("q", "quit")], Some(app.drafts().len()));
         }
         Screen::Inbox => {
@@ -304,13 +313,48 @@ fn hint_key(k: &str) -> Option<KeyEvent> {
     }
 }
 
+/// Quire's mark in braille dots (16×24), Stipple's Today header: drawn from
+/// the dithered mark on the phone.
+const BRAILLE_MARK: [&str; 6] = ["⣾⠒⠲⢤⡀⠀⠀⠀", "⣿⠛⠲⣄⠙⣆⠀⠀", "⣿⠙⣦⠈⡆⢸⠀⠀", "⣿⠋⢁⡼⠁⡞⠀⠀", "⣿⠉⣉⣠⠿⢅⠀⠀", "⠉⠉⠉⠀⠀⠀⠑⠄"];
+const BRAILLE_W: u16 = 8;
+
+/// Stipple's Today shows the braille mark from 80×24 up, unless
+/// `QUIRE_ASCII=1` asks for plain characters.
+fn shows_braille_mark(p: &Palette, w: u16, h: u16) -> bool {
+    p.look == Look::Stipple && w >= 80 && h >= 24 && std::env::var("QUIRE_ASCII").map_or(true, |v| v != "1")
+}
+
+fn braille_mark(f: &mut Frame, r: Rect, p: &Palette) {
+    let lines = BRAILLE_MARK.iter().map(|row| Line::from(Span::styled(row.to_string(), Style::default().fg(p.band_ink)))).collect();
+    put_lines(f, r, lines);
+}
+
+/// Stipple's details row: Date │ Time │ Words │ Status.
+fn details_row(e: &Entry, p: &Palette) -> Line<'static> {
+    let status = match (e.source.as_str(), &e.split) {
+        ("inbox", _) => "Draft".to_string(),
+        (_, Some(t)) => format!("Filed @{}", t),
+        _ => "Filed".to_string(),
+    };
+    let date = stats::parse_date(&e.date).map(|d| d.format("%a %-d %b %Y").to_string()).unwrap_or_else(|| e.date.clone());
+    let mut v = vec![Span::styled("       ", p.ink())];
+    for (i, (k, val)) in [("Date", date), ("Time", e.time.clone()), ("Words", e.words.to_string()), ("Status", status)].into_iter().enumerate() {
+        if i > 0 {
+            v.push(Span::styled("  │  ", p.line()));
+        }
+        v.push(Span::styled(format!("{} ", k), p.muted()));
+        v.push(Span::styled(val, p.ink()));
+    }
+    Line::from(v)
+}
+
 fn rule(f: &mut Frame, r: Rect, p: &Palette) {
-    put(f, r, Line::from(Span::styled("─".repeat(r.width as usize), p.line())));
+    put(f, r, Line::from(Span::styled(p.rule(r.width as usize), p.line())));
 }
 
 fn section(label: &str, width: usize, p: &Palette) -> Line<'static> {
     let n = width.saturating_sub(label.width() + 3);
-    Line::from(vec![Span::styled(label.to_string(), p.muted()), Span::styled(format!(" {}", "─".repeat(n)), p.line())])
+    Line::from(vec![Span::styled(label.to_string(), p.muted()), Span::styled(format!(" {}", p.rule(n)), p.line())])
 }
 
 fn hints(f: &mut Frame, app: &App, r: Rect, p: &Palette, left: &[(&str, &str)], right: &[(&str, &str)], inbox_count: Option<usize>) {
@@ -322,7 +366,12 @@ fn hints(f: &mut Frame, app: &App, r: Rect, p: &Palette, left: &[(&str, &str)], 
     let mut used = 0usize;
     for (k, v) in left {
         let h = hint_key(k).map(Hit::Key);
-        let mut hint: Vec<Item> = vec![(Span::styled(k.to_string(), p.key()), h.clone()), (Span::styled(format!(" {}", v), p.muted()), h.clone())];
+        let mut hint: Vec<Item> = vec![(Span::styled(k.to_string(), p.key()), h.clone())];
+        if p.look == Look::Press && *v == "new" {
+            // Press's one spot colour: the new-entry +.
+            hint.push((Span::styled(" +", p.star()), h.clone()));
+        }
+        hint.push((Span::styled(format!(" {}", v), p.muted()), h.clone()));
         if *v == "inbox" {
             if let Some(n) = inbox_count {
                 if n > 0 {
@@ -441,7 +490,7 @@ fn entry_row<'a>(e: &Entry, p: &Palette, width: usize, show_date: bool, word_dig
     let mut left: Vec<Span> = Vec::new();
     left.push(Span::styled(if show_date { format!("{} {}  ", e.date, e.time) } else { format!("{}  ", e.time) }, p.muted()));
     if e.starred {
-        left.push(Span::styled("★ ", p.accent()));
+        left.push(Span::styled("★ ", p.star()));
     }
     left.push(Span::styled(trunc(&t, width.saturating_sub(40)), if untitled { p.muted_italic() } else { p.ink() }));
     (Line::from(left), entry_meta(e, p, word_digits))
@@ -449,9 +498,13 @@ fn entry_row<'a>(e: &Entry, p: &Palette, width: usize, show_date: bool, word_dig
 
 // ---------- screens ----------
 
-fn today(f: &mut Frame, r: Rect, app: &App) {
+/// Today. `lead` moves the figures right to make room for the braille mark
+/// (Stipple), which then also takes the rule under them.
+fn today(f: &mut Frame, r: Rect, app: &App, lead: u16) {
     let p = &app.pal;
     let w = r.width as usize;
+    let fx = r.x + lead;
+    let fw = r.width.saturating_sub(lead);
     let mut y = r.y;
     let max_y = r.y + r.height;
     // Roomy on a tall terminal, tight on a short one: every section still shows.
@@ -460,13 +513,13 @@ fn today(f: &mut Frame, r: Rect, app: &App) {
     let otd_rows = if roomy { 3 } else { 2 };
     let words = app.words_today();
     let goal = app.settings.word_goal();
-    put(f, Rect::new(r.x, y, r.width, 1), Line::from(vec![Span::styled(format!("  {}", commas(words)), p.bold()), Span::styled(format!(" {} today", noun(words, "word", "words")), p.muted())]));
+    put(f, Rect::new(fx, y, fw, 1), Line::from(vec![Span::styled(format!("  {}", commas(words)), p.bold()), Span::styled(format!(" {} today", noun(words, "word", "words")), p.muted())]));
     y += 1;
     let mut bar = vec![Span::styled("  ", p.ink())];
     bar.extend(goal_bar(words, goal, p));
     bar.push(Span::styled(format!("  of {}", goal), p.muted()));
-    put(f, Rect::new(r.x, y, r.width, 1), Line::from(bar));
-    y += gap;
+    put(f, Rect::new(fx, y, fw, 1), Line::from(bar));
+    y += if lead > 0 { 1 } else { gap };
     let days = app.days_written();
     let streak = stats::current_streak(&days, &app.today);
     let drafts = app.drafts().len();
@@ -484,30 +537,43 @@ fn today(f: &mut Frame, r: Rect, app: &App) {
             Span::styled(format!(" {}{}", noun(filed.len(), "entry", "entries"), since), p.muted()),
         ])
     };
-    let line = [("   ·   ", first.as_str()), ("  ·  ", first.as_str()), ("  ·  ", "")]
+    // Stipple divides the figures with │, as its details row does.
+    let dot = if p.look == Look::Stipple { "│" } else { "·" };
+    let (wide, tight, tightest) = (format!("   {}   ", dot), format!("  {}  ", dot), format!(" {} ", dot));
+    let line = [(wide.as_str(), first.as_str()), (tight.as_str(), first.as_str()), (tight.as_str(), "")]
         .into_iter()
         .map(|(sep, since)| summary(sep, since))
-        .find(|l| l.width() <= w)
-        .unwrap_or_else(|| summary(" · ", ""));
-    put(f, Rect::new(r.x, y, r.width, 1), line);
-    y += gap + 1;
+        .find(|l| l.width() <= fw as usize)
+        .unwrap_or_else(|| summary(&tightest, ""));
+    put(f, Rect::new(fx, y, fw, 1), line);
+    if lead > 0 {
+        // Under the mark's last row.
+        rule(f, Rect::new(r.x, y + 2, r.width, 1), p);
+        y += 4;
+    } else {
+        y += gap + 1;
+    }
     let otd = stats::on_this_day(&app.entries, &app.today);
     if y + 3 < max_y {
         put(f, Rect::new(r.x + 2, y, r.width - 2, 1), section("ON THIS DAY", w - 2, p));
         y += gap;
-        if otd.is_empty() {
+        if otd.is_empty() && p.look != Look::Stipple {
             put(f, Rect::new(r.x + 2, y, r.width - 2, 1), Line::from(Span::styled("Nothing yet from earlier years.", p.faint())));
             y += 1;
         }
-        for e in otd.iter().take(otd_rows) {
-            if y >= max_y {
-                break;
+        if p.look == Look::Stipple {
+            y = timeline(f, Rect::new(r.x, y, r.width, max_y.saturating_sub(y)), app, &otd, otd_rows, roomy);
+        } else {
+            for e in otd.iter().take(otd_rows) {
+                if y >= max_y {
+                    break;
+                }
+                let (t, untitled) = title_of(e);
+                let left = Line::from(vec![Span::styled(format!("  {}  ", e.date), p.accent()), Span::styled(trunc(&t, w.saturating_sub(30)), if untitled { p.muted_italic() } else { p.ink() })]);
+                two_sided(f, Rect::new(r.x, y, r.width, 1), left, entry_meta(e, p, word_column_width(app)));
+                app.hit(Rect::new(r.x, y, r.width, 1), Hit::Show(e.file.clone(), e.index));
+                y += 1;
             }
-            let (t, untitled) = title_of(e);
-            let left = Line::from(vec![Span::styled(format!("  {}  ", e.date), p.accent()), Span::styled(trunc(&t, w.saturating_sub(30)), if untitled { p.muted_italic() } else { p.ink() })]);
-            two_sided(f, Rect::new(r.x, y, r.width, 1), left, entry_meta(e, p, word_column_width(app)));
-            app.hit(Rect::new(r.x, y, r.width, 1), Hit::Show(e.file.clone(), e.index));
-            y += 1;
         }
         y += gap;
     }
@@ -541,6 +607,50 @@ fn today(f: &mut Frame, r: Rect, app: &App) {
             y += 1;
         }
     }
+}
+
+/// Stipple's On this day: a timeline, ● for today's newest entry and ○ for
+/// each earlier year, joined by │ when there is room. Returns the next row.
+fn timeline(f: &mut Frame, r: Rect, app: &App, otd: &[&Entry], rows: usize, roomy: bool) -> u16 {
+    let p = &app.pal;
+    let w = r.width as usize;
+    let max_y = r.y + r.height;
+    let today_entry = app.journal().into_iter().filter(|e| e.date == app.today).max_by(|a, b| a.ts.cmp(&b.ts));
+    let mut marks: Vec<(bool, String, &Entry)> = Vec::new();
+    if let Some(e) = today_entry {
+        marks.push((true, "today".into(), e));
+    }
+    for e in otd.iter().take(rows) {
+        marks.push((false, e.date.get(..4).unwrap_or(&e.date).to_string(), e));
+    }
+    let mut y = r.y;
+    let n = marks.len();
+    for (i, (filled, label, e)) in marks.into_iter().enumerate() {
+        if y >= max_y {
+            break;
+        }
+        let (t, untitled) = title_of(e);
+        let dot = if filled { Span::styled("●", p.bold()) } else { Span::styled("○", p.muted()) };
+        let left = Line::from(vec![
+            Span::styled("  ", p.ink()),
+            dot,
+            Span::styled("  ", p.ink()),
+            Span::styled(format!("{:<12}", label), if filled { p.bold() } else { p.ink() }),
+            Span::styled(trunc(&t, w.saturating_sub(44)), if untitled { p.muted_italic() } else { p.ink() }),
+        ]);
+        two_sided(f, Rect::new(r.x, y, r.width, 1), left, entry_meta(e, p, word_column_width(app)));
+        app.hit(Rect::new(r.x, y, r.width, 1), Hit::Show(e.file.clone(), e.index));
+        y += 1;
+        if roomy && i + 1 < n && y < max_y {
+            put(f, Rect::new(r.x + 2, y, 1, 1), Line::from(Span::styled("│", p.line())));
+            y += 1;
+        }
+    }
+    if n == 0 && y < max_y {
+        put(f, Rect::new(r.x + 2, y, r.width - 2, 1), Line::from(Span::styled("Nothing yet from earlier years.", p.faint())));
+        y += 1;
+    }
+    y
 }
 
 /// The filter being typed, in place of the hints. False when not filtering.
@@ -588,10 +698,12 @@ fn column<'a>(items: &[(String, usize)], sel: usize, active: bool, label: impl F
         let padn = width.saturating_sub(2 + name.width() + count.len());
         let mut s: Vec<Span> = Vec::new();
         if is {
-            s.push(Span::styled("▌ ", p.accent().bg(p.card)));
-            s.push(Span::styled(name, if active { p.selected() } else { Style::default().fg(p.fg).bg(p.card) }));
+            let (g, gs) = p.gutter();
+            s.push(Span::styled(g, gs));
+            s.push(Span::styled(" ", p.selected_bg()));
+            s.push(Span::styled(name, if active { p.selected() } else { Style::default().fg(p.fg).bg(p.sel) }));
             s.push(Span::styled(" ".repeat(padn), p.selected_bg()));
-            s.push(Span::styled(count, p.muted().bg(p.card)));
+            s.push(Span::styled(count, p.muted().bg(p.sel)));
         } else {
             s.push(Span::styled("  ", p.ink()));
             s.push(Span::styled(name, p.ink()));
@@ -645,7 +757,7 @@ fn browse(f: &mut Frame, r: Rect, app: &App) {
     };
     let vline = |f: &mut Frame, x: u16| {
         for yy in r.y + 2..r.y + h {
-            put(f, Rect::new(x + 1, yy, 1, 1), Line::from(Span::styled("│", p.line())));
+            put(f, Rect::new(x + 1, yy, 1, 1), Line::from(Span::styled(p.vbar(), p.line())));
         }
     };
     // Narrow: the columns, or the entries once you've moved on to them.
@@ -679,19 +791,26 @@ fn browse(f: &mut Frame, r: Rect, app: &App) {
             sel_line = lines.len();
         }
         if i > 0 {
-            lines.push(Line::from(Span::styled(format!("       {}", "─".repeat((pw as usize).saturating_sub(9))), p.line())));
+            lines.push(Line::from(Span::styled(format!("       {}", p.rule((pw as usize).saturating_sub(9))), p.line())));
         }
         let (t, untitled) = title_of(e);
-        let marker = if active && (nav.col == 3 || inbox) { Span::styled("▌", p.accent()) } else { Span::styled(" ", p.ink()) };
+        let shaded = active && (nav.col == 3 || inbox);
+        let marker = if shaded { Span::styled(p.gutter().0, p.gutter().1) } else { Span::styled(" ", p.ink()) };
         let mut head = vec![marker, Span::styled(format!("{}  ", e.time), p.accent())];
         head.push(Span::styled(trunc(&t, (pw as usize).saturating_sub(12)), if untitled { p.muted_italic() } else { p.bold() }));
         if e.starred {
-            head.push(Span::styled(" ★", p.accent()));
+            head.push(Span::styled(" ★", p.star()));
         }
         if e.source == "inbox" && !inbox {
             head.push(Span::styled("  draft", p.faint()));
         }
-        lines.push(Line::from(head));
+        // Press shades the whole selected row; elsewhere the ▌ marks it.
+        let head = if shaded && p.look == Look::Press { Line::from(head).style(p.selected_bg()) } else { Line::from(head) };
+        lines.push(head);
+        if p.look == Look::Stipple {
+            // Stipple's details row under the title, as on the phone.
+            lines.push(details_row(e, p));
+        }
         lines.push(Line::from(""));
         // As written: a line kept on disk with a guarding backslash reads without it.
         for line in unguard_body(&e.body).split('\n') {
@@ -702,8 +821,13 @@ fn browse(f: &mut Frame, r: Rect, app: &App) {
             }
         }
         lines.push(Line::from(""));
-        let mut meta = vec![Span::styled(format!("       {} {}", e.words, noun(e.words, "word", "words")), p.muted())];
-        if !e.tags.is_empty() {
+        let mut meta = if p.look == Look::Stipple {
+            // The words are in the details row; the tags close the entry.
+            vec![Span::styled("       ", p.muted()), Span::styled(e.tags.join("  "), p.muted())]
+        } else {
+            vec![Span::styled(format!("       {} {}", e.words, noun(e.words, "word", "words")), p.muted())]
+        };
+        if !e.tags.is_empty() && p.look != Look::Stipple {
             meta.push(Span::styled("  ·  ", p.muted()));
             meta.push(Span::styled(e.tags.join(" "), p.accent()));
         }
@@ -787,6 +911,7 @@ fn write(f: &mut Frame, r: Rect, app: &mut App) {
     d.ed.ensure_visible(&rows, text_h);
     let (pa, pb) = d.ed.paragraph();
     let caret_vi = d.ed.visual_index(&rows);
+    let caret_row = caret_vi.and_then(|v| rows.get(v)).map(|r| r.row);
     let mut caret_pos: Option<(u16, u16)> = None;
     let mut line_after_title: Option<u16> = None;
     for (y, (vi, vr)) in (r.y..).zip(rows.iter().enumerate().skip(d.ed.scroll).take(text_h)) {
@@ -796,7 +921,12 @@ fn write(f: &mut Frame, r: Rect, app: &mut App) {
         let styled: Vec<(char, Style)> = if vr.row == 0 {
             chars.iter().map(|c| (*c, if dim { p.dimmed() } else { p.bold() })).collect()
         } else {
-            md::style_chars(line, &p, dim)
+            let mut st = md::style_chars(line, &p, dim);
+            // A quote away from the caret takes its theme's bar.
+            if caret_row != Some(vr.row) {
+                md::quote_glyphs(&mut st, &p);
+            }
+            st
         };
         // A tab already in an entry is one cell (the terminal would draw none).
         let seg: Vec<(char, Style)> = styled.into_iter().skip(vr.start).take(vr.end - vr.start).map(|(c, st)| (if c.is_control() { ' ' } else { c }, st)).collect();
@@ -874,7 +1004,7 @@ fn write(f: &mut Frame, r: Rect, app: &mut App) {
         right.push(Span::styled("saves to the inbox", p.faint()));
     }
     two_sided(f, Rect::new(r.x, sy, r.width, 1), Line::from(st), Line::from(right));
-    put(f, Rect::new(r.x, sy + 1, r.width, 1), Line::from(Span::styled("─".repeat(r.width as usize), p.line())));
+    put(f, Rect::new(r.x, sy + 1, r.width, 1), Line::from(Span::styled(p.rule(r.width as usize), p.line())));
     for (rect, h) in hits {
         app.hit(rect, h);
     }
@@ -1080,7 +1210,7 @@ fn search(f: &mut Frame, r: Rect, app: &App) {
     let start = app.search_i.saturating_sub(avail.saturating_sub(1));
     for (y, (i, e)) in (r.y + 3..).zip(res.iter().enumerate().skip(start).take(avail)) {
         let (l, rt) = entry_row(e, p, w, true, word_column_width(app));
-        let mut l2 = vec![if i == app.search_i { Span::styled("▌ ", p.accent()) } else { Span::styled("  ", p.ink()) }];
+        let mut l2 = vec![if i == app.search_i { Span::styled(format!("{} ", p.gutter().0), p.gutter().1) } else { Span::styled("  ", p.ink()) }];
         l2.extend(l.spans);
         let mut line = Line::from(l2);
         if i == app.search_i {
@@ -1168,6 +1298,28 @@ mod tests {
         let p = root.join(rel);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, text).unwrap();
+    }
+
+    #[test]
+    fn stipple_draws_the_braille_mark_and_a_timeline() {
+        let temp = tempfile::tempdir().unwrap();
+        write_file(temp.path(), "journal/2026/10/12.md", "[2026-10-12 07:42:00] Lake before the light\nMist.\n");
+        write_file(temp.path(), "journal/2025/10/12.md", "[2025-10-12 08:00:00] A walk by the canal\nx\n");
+        let mut app = App::new(Journal::open(temp.path()), Settings::default(), vec![], "stipple");
+        app.today = "2026-10-12".into();
+        let rows = screen(&mut app, 100, 30);
+        let all = rows.join("\n");
+        assert!(rows[0].contains('⣾') && rows[0].contains("QUIRE"), "{all}");
+        assert!(all.contains("●  today") && all.contains("○  2025"), "{all}");
+        assert!(all.contains('│'), "{all}");
+        // Too small for the mark: the one-line masthead.
+        let rows = screen(&mut app, 79, 24);
+        assert!(!rows.join("").contains('⣾'));
+        // Other themes keep their own Today.
+        let mut app = App::new(Journal::open(temp.path()), Settings::default(), vec![], "press");
+        app.today = "2026-10-12".into();
+        let all = screen(&mut app, 100, 30).join("\n");
+        assert!(!all.contains('⣾') && all.contains('┄'), "{all}");
     }
 
     #[test]

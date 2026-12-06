@@ -5,6 +5,18 @@
 use quire_core::themes::{mix, rgb, Theme};
 use ratatui::style::{Color, Modifier, Style};
 
+/// The looks that draw differently, not only in other colours.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Look {
+    Plain,
+    /// Press: dotted rules, shaded quote bars and a shaded gutter; the spot
+    /// colour only on stars and the new-entry +.
+    Press,
+    /// Stipple: hairlines, │ between figures, the details row and the
+    /// On this day timeline; the braille mark on Today.
+    Stipple,
+}
+
 #[derive(Clone, Debug)]
 pub struct Palette {
     pub id: String,
@@ -24,6 +36,14 @@ pub struct Palette {
     pub heat: [Color; 5],
     /// Bars that are not the highlighted one.
     pub bar: Color,
+    pub look: Look,
+    /// Stars and the new-entry +: the theme's accent. In Press it is the one
+    /// spot colour, so `accent` there is the ink.
+    pub spot: Color,
+    /// The selected row's background.
+    pub sel: Color,
+    /// Stipple's dots (the braille mark).
+    pub band_ink: Color,
 }
 
 impl Palette {
@@ -37,11 +57,36 @@ impl Palette {
         // In 256 colours a card close to its page can land on the page's own
         // index (Broadsheet), and the selected row then has no background at
         // all. Step it towards the ink until it is a colour of its own.
-        let card = if truecolor {
-            card
+        let look = if t.is_press() {
+            Look::Press
+        } else if t.is_stipple() {
+            Look::Stipple
         } else {
-            (0..=10).map(|k| mix(card, ink, k as f32 * 0.04)).find(|c| nearest_256(*c) != nearest_256(page)).unwrap_or(card)
+            Look::Plain
         };
+        let spot = accent;
+        // Press keeps its spot colour for stars and the +; everything else
+        // that takes the accent elsewhere is in ink.
+        let accent = if look == Look::Press { ink } else { accent };
+        let off_page = |c: (u8, u8, u8)| {
+            if truecolor {
+                c
+            } else {
+                (0..=10).map(|k| mix(c, ink, k as f32 * 0.04)).find(|c| nearest_256(*c) != nearest_256(page)).unwrap_or(c)
+            }
+        };
+        // In 256 colours a card close to its page can land on the page's own
+        // index (Broadsheet), and the selected row then has no background at
+        // all. Step it towards the ink until it is a colour of its own.
+        let card = off_page(card);
+        // Press shades the selected row 10% towards the ink; Stipple uses its
+        // accent_soft; the rest the card.
+        let sel = match look {
+            Look::Press => off_page(mix(page, ink, 0.1)),
+            Look::Stipple => off_page(rgb(&t.accent_soft).unwrap_or(card)),
+            Look::Plain => card,
+        };
+        let band_ink = t.band_ink.as_deref().and_then(rgb).unwrap_or(ink);
         Palette {
             id: t.id.clone(),
             name: t.name.clone(),
@@ -52,7 +97,7 @@ impl Palette {
             faint: c(&t.faint),
             line: c(&t.line),
             card: color(card, truecolor),
-            accent: c(&t.accent),
+            accent: color(accent, truecolor),
             on_accent: c(&t.on_accent),
             dim: color(mix(page, ink, 0.38), truecolor),
             heat: [
@@ -63,6 +108,10 @@ impl Palette {
                 color(accent, truecolor),
             ],
             bar: color(mix(card, accent, 0.55), truecolor),
+            look,
+            spot: color(spot, truecolor),
+            sel: color(sel, truecolor),
+            band_ink: color(band_ink, truecolor),
         }
     }
 
@@ -100,10 +149,39 @@ impl Palette {
         Style::default().fg(self.accent).add_modifier(Modifier::BOLD)
     }
     pub fn selected(&self) -> Style {
-        Style::default().fg(self.fg).bg(self.card).add_modifier(Modifier::BOLD)
+        Style::default().fg(self.fg).bg(self.sel).add_modifier(Modifier::BOLD)
     }
     pub fn selected_bg(&self) -> Style {
-        Style::default().bg(self.card)
+        Style::default().bg(self.sel)
+    }
+    /// A star (and Press's new-entry +): the spot colour.
+    pub fn star(&self) -> Style {
+        Style::default().fg(self.spot)
+    }
+    /// The mark at the head of the selected row: `▌` in the accent, or in
+    /// Press a `░` shade in the line colour on the shaded row.
+    pub fn gutter(&self) -> (&'static str, Style) {
+        match self.look {
+            Look::Press => ("░", Style::default().fg(self.line).bg(self.sel)),
+            _ => ("▌", Style::default().fg(self.accent).bg(self.sel)),
+        }
+    }
+    /// A horizontal rule `width` cells wide: `┄` in Press, spaced dots in
+    /// Press Night, a hairline `─` otherwise.
+    pub fn rule(&self, width: usize) -> String {
+        match self.look {
+            Look::Press if self.dark => (0..width).map(|i| if i % 2 == 0 { '·' } else { ' ' }).collect(),
+            Look::Press => "┄".repeat(width),
+            _ => "─".repeat(width),
+        }
+    }
+    /// The break between columns: `┆` in Press, `│` otherwise.
+    pub fn vbar(&self) -> &'static str {
+        if self.look == Look::Press {
+            "┆"
+        } else {
+            "│"
+        }
     }
     pub fn caret(&self) -> Style {
         Style::default().fg(self.on_accent).bg(self.accent)
@@ -169,6 +247,33 @@ mod tests {
             // With 24-bit colour the card is the theme's own, untouched.
             let (r, g, b) = rgb(&t.card).unwrap();
             assert_eq!(Palette::from_theme(&t, true).card, Color::Rgb(r, g, b), "{}", t.id);
+        }
+    }
+
+    /// Press keeps the spot colour for stars; Stipple selects on accent_soft.
+    #[test]
+    fn press_and_stipple_palettes() {
+        let t = quire_core::themes::theme("press");
+        let p = Palette::from_theme(&t, true);
+        assert_eq!(p.look, Look::Press);
+        assert_eq!(p.spot, Color::Rgb(0xB5, 0x32, 0x1A));
+        assert_eq!(p.accent, p.fg);
+        // 10% towards the ink, as the artboard's #DFD8C8 (within rounding).
+        assert_eq!(p.sel, Color::Rgb(0xDD, 0xD6, 0xC6));
+        assert_eq!(p.rule(3), "┄┄┄");
+        assert_eq!(p.vbar(), "┆");
+        let n = Palette::from_theme(&quire_core::themes::theme("press-night"), true);
+        assert_eq!(n.rule(5), "· · ·");
+        let s = Palette::from_theme(&quire_core::themes::theme("stipple"), true);
+        assert_eq!(s.look, Look::Stipple);
+        assert_eq!(s.sel, Color::Rgb(0xE1, 0xDE, 0xD8));
+        assert_eq!(s.band_ink, Color::Rgb(0x2A, 0x36, 0x37));
+        assert_eq!(s.rule(2), "──");
+        let a = Palette::from_theme(&quire_core::themes::theme("almanac"), true);
+        assert_eq!((a.look, a.spot), (Look::Plain, a.accent));
+        for t in quire_core::themes::themes() {
+            let p = Palette::from_theme(&t, false);
+            assert_ne!(p.sel, p.bg, "{}: the selected row needs a background in 256 colours", t.id);
         }
     }
 
