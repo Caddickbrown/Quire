@@ -798,7 +798,7 @@ private struct DeskBrowse: View {
                 .font(q.writing(metrics.text * 0.78, italic: row.title.isEmpty))
                 .foregroundStyle(row.title.isEmpty ? q.mutedColor : q.inkColor).lineLimit(1)
             Spacer(minLength: 0)
-            if row.starred { Text("★").font(q.ui(metrics.caption)).foregroundStyle(q.accentColor) }
+            if row.starred { Text("★").font(q.ui(metrics.caption)).foregroundStyle(q.spotColor) }
         }
         .padding(.vertical, metrics.caption * 0.55).padding(.horizontal, metrics.caption * 0.6)
         .background(on ? q.accentSoftColor : Color.clear)

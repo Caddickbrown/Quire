@@ -21,6 +21,9 @@ enum QDate {
     private static let short = formatter("EEE d MMM")
     private static let full = formatter("EEE d MMM yyyy")
     private static let month = formatter("MMMM yyyy")
+    private static let weekdayName = formatter("EEEE")
+    private static let weekdayAndDay = formatter("EEEE d")
+    private static let dayMonthYear = formatter("d MMM yyyy")
 
     private static let parser: DateFormatter = {
         let f = DateFormatter()
@@ -34,6 +37,12 @@ enum QDate {
     static func shortDay(_ iso: String) -> String { date(iso).map { short.string(from: $0) } ?? iso }
     static func fullDay(_ iso: String) -> String { date(iso).map { full.string(from: $0) } ?? iso }
     static func monthYear(_ iso: String) -> String { date(iso).map { month.string(from: $0) } ?? iso }
+    /// "Sunday"
+    static func weekday(_ iso: String) -> String { date(iso).map { weekdayName.string(from: $0) } ?? iso }
+    /// "Sunday 6"
+    static func weekdayDay(_ iso: String) -> String { date(iso).map { weekdayAndDay.string(from: $0) } ?? iso }
+    /// "6 Dec 2026"
+    static func dayYear(_ iso: String) -> String { date(iso).map { dayMonthYear.string(from: $0) } ?? iso }
     /// "08:12" from a jnl timestamp.
     static func time(_ ts: String) -> String { String(ts.dropFirst(11).prefix(5)) }
 }
@@ -162,9 +171,8 @@ struct QMasthead: View {
         } else {
             HStack(alignment: .center, spacing: 4) {
                 HStack(spacing: 8) {
-                    QMark().stroke(q.inkColor, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                        .frame(width: 16, height: 18).accessibilityHidden(true)
-                    Text("Quire").font(q.writing(22, italic: true)).foregroundStyle(q.inkColor)
+                    QMastheadMark()
+                    Text("Quire").font(q.wordmark(22)).foregroundStyle(q.inkColor)
                 }
                 Spacer()
                 HStack(spacing: 0) {
@@ -188,7 +196,7 @@ struct QMasthead: View {
             Image(systemName: symbol).font(.system(size: 18, weight: .regular)).foregroundStyle(q.inkColor)
                 .frame(width: 40, height: 44).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.quire)
         .accessibilityLabel(label)
     }
 
@@ -200,6 +208,21 @@ struct QMasthead: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+    }
+}
+
+/// The mark beside "Quire" in the masthead and sidebar: the stroke, Press's
+/// crisp one (18 × 20) or Stipple's dithered one (30 × 34).
+struct QMastheadMark: View {
+    @Environment(\.quire) private var q
+    var body: some View {
+        if q.isStipple {
+            QLogo(width: 30, height: 34)
+        } else if q.isPress {
+            QLogo(width: 18, height: 20)
+        } else {
+            QLogo(width: 16, height: 18)
+        }
     }
 }
 
@@ -259,9 +282,18 @@ struct QTabBar: View {
             inbox
             Spacer(minLength: 0)
             Button(action: onNew) {
-                Text("+").font(q.writing(30)).foregroundStyle(q.accentColor)
-                    .frame(minWidth: 44, minHeight: 44)
+                if q.isStipple {
+                    // Stipple's + sits in a hairline box, in ink: there is no spot colour.
+                    Text("+").font(q.ui(18)).foregroundStyle(q.inkColor)
+                        .frame(minWidth: 44, minHeight: 36)
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(q.lineColor, lineWidth: 1))
+                        .frame(minHeight: 44)
+                } else {
+                    Text("+").font(q.isPress ? QuireFont.serif(32) : q.writing(30)).foregroundStyle(q.spotColor)
+                        .frame(minWidth: 44, minHeight: 44)
+                }
             }
+            .buttonStyle(.quire)
             .accessibilityLabel("New entry")
             Spacer(minLength: 0)
             item("Journal", .journal)
@@ -276,8 +308,9 @@ struct QTabBar: View {
     private func item(_ title: String, _ target: PhoneTab) -> some View {
         Button { tab = target } label: {
             Text(title)
-                .font(q.ui(13, weight: tab == target ? .semibold : .regular))
-                .foregroundStyle(tab == target ? q.accentColor : q.inkColor)
+                .font(q.ui(13, weight: tab == target ? (q.isStipple ? .medium : .semibold) : .regular))
+                .foregroundStyle(tab == target ? q.emphasisColor : q.inkColor)
+                .qSelectedFace(tab == target)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
         }
@@ -289,10 +322,15 @@ struct QTabBar: View {
         Button { tab = .inbox } label: {
             HStack(spacing: 4) {
                 Text("Inbox")
-                if inboxCount > 0 { Text("\(inboxCount)").foregroundStyle(q.accentColor).fontWeight(.semibold) }
+                if inboxCount > 0 {
+                    Text("\(inboxCount)")
+                        .foregroundStyle(q.isStipple ? q.mutedColor : q.emphasisColor)
+                        .fontWeight(q.isStipple ? .regular : .semibold)
+                }
             }
-            .font(q.ui(13, weight: tab == .inbox ? .semibold : .regular))
-            .foregroundStyle(tab == .inbox ? q.accentColor : q.inkColor)
+            .font(q.ui(13, weight: tab == .inbox ? (q.isStipple ? .medium : .semibold) : .regular))
+            .foregroundStyle(tab == .inbox ? q.emphasisColor : q.inkColor)
+            .qSelectedFace(tab == .inbox)
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
@@ -364,10 +402,9 @@ struct QSideBar: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 0) {
                 HStack(spacing: 8) {
-                    QMark().stroke(q.inkColor, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                        .frame(width: 16, height: 18).accessibilityHidden(true)
+                    QMastheadMark()
                     Text(q.caps("Quire"))
-                        .font(q.isMarathon ? q.display(17) : q.writing(22, italic: true))
+                        .font(q.isMarathon ? q.display(17) : q.wordmark(22))
                         .foregroundStyle(q.inkColor)
                 }
                 .accessibilityElement(children: .combine).accessibilityLabel("Quire")
@@ -381,8 +418,9 @@ struct QSideBar: View {
             item("Look back", .lookBack)
             Button(action: onNew) {
                 Text(q.caps("+ New entry"))
-                    .font(q.isMarathon ? q.label(11, weight: .medium) : q.writing(18))
-                    .foregroundStyle(q.accentColor)
+                    .font(q.isMarathon ? q.label(11, weight: .medium) : q.isPress ? q.heading(19, weight: .semibold)
+                          : q.isStipple ? q.ui(14, weight: .medium) : q.writing(18))
+                    .foregroundStyle(q.isStipple ? q.inkColor : q.spotColor)
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
             }
@@ -409,10 +447,14 @@ struct QSideBar: View {
         return Button { tab = target } label: {
             HStack(spacing: 4) {
                 Text(q.caps(title))
-                if count > 0 { Text("\(count)").foregroundStyle(q.accentColor).fontWeight(.semibold) }
+                if count > 0 {
+                    Text("\(count)").foregroundStyle(q.isStipple ? q.mutedColor : q.emphasisColor)
+                        .fontWeight(q.isStipple ? .regular : .semibold)
+                }
             }
-            .font(q.ui(14, weight: on ? .semibold : .regular))
-            .foregroundStyle(on ? q.accentColor : q.inkColor)
+            .font(q.ui(14, weight: on ? (q.isStipple ? .medium : .semibold) : .regular))
+            .foregroundStyle(on ? q.emphasisColor : q.inkColor)
+            .qSelectedFace(on, stretch: true)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
         }
@@ -484,7 +526,7 @@ struct QSideRail: View {
         VStack(spacing: 6) {
             QSidebarToggle(label: "Show sidebar", action: onExpand)
             Button(action: onNew) {
-                Text("+").font(q.writing(28)).foregroundStyle(q.accentColor)
+                Text("+").font(q.writing(28)).foregroundStyle(q.isStipple ? q.inkColor : q.spotColor)
                     .frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -554,10 +596,15 @@ struct QEntryRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(entry.qTitle.isEmpty ? AttributedString("Untitled") : QMarkdown.emphasis(entry.qTitle))
-                            .font(q.writing(19, weight: q.isMarathon ? .medium : .regular, italic: entry.qTitle.isEmpty))
+                            .font(q.isStipple ? q.ui(15, weight: .medium)
+                                  : q.writing(19, weight: q.isMarathon ? .medium : .regular, italic: entry.qTitle.isEmpty))
                             .foregroundStyle(entry.qTitle.isEmpty ? q.mutedColor : q.inkColor)
                             .lineLimit(2).multilineTextAlignment(.leading)
-                        if entry.isStarred { Text("★").font(q.ui(13)).foregroundStyle(q.accentColor) }
+                        if entry.isStarred {
+                            Text("★").font(q.ui(q.isStipple ? 12 : 13))
+                                .foregroundStyle(q.isStipple ? q.mutedColor : q.spotColor)
+                                .accessibilityLabel("Starred")
+                        }
                     }
                     if !entry.qExcerpt.isEmpty {
                         Text(QMarkdown.emphasis(entry.qExcerpt)).font(q.ui(13)).foregroundStyle(q.mutedColor)
@@ -571,11 +618,8 @@ struct QEntryRow: View {
             .qDeleteMenu(onDelete)
         }
         .padding(.leading, 8)
-        .padding(.vertical, 4)
-        .background(selected ? q.accentSoftColor : Color.clear)
-        .overlay(alignment: .leading) {
-            if selected { Rectangle().fill(q.accentColor).frame(width: 3) }
-        }
+        .padding(.vertical, q.isStipple ? 7 : 4)
+        .qSelectedRow(selected)
         .id(entry.id)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .qArrive()
@@ -602,14 +646,175 @@ struct QYearHeading: View {
     @Environment(\.quire) private var q
     let year: String
     let ago: String
+    /// The day it fell on, for Stipple's timeline ("6 Dec 2025").
+    var date: String? = nil
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(year).font(q.mono(13)).foregroundStyle(q.accentColor)
-            Text(ago).font(q.ui(12)).foregroundStyle(q.mutedColor)
+        if q.isStipple {
+            HStack(alignment: .firstTextBaseline) {
+                Text(ago.prefix(1).uppercased() + ago.dropFirst()).font(q.ui(13, weight: .medium)).foregroundStyle(q.inkColor)
+                Spacer()
+                Text(date.map(QDate.dayYear) ?? year).font(q.label(11)).foregroundStyle(q.mutedColor)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(year).font(q.mono(13)).foregroundStyle(q.emphasisColor)
+                Text(ago).font(q.ui(12)).foregroundStyle(q.mutedColor)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// One stop on Stipple's On this day timeline: a 7pt dot (filled for today,
+/// hollow for earlier years) on a 1pt rule in the line colour that joins it to
+/// the stops above and below.
+struct QTimelineStop<Content: View>: View {
+    @Environment(\.quire) private var q
+    var filled = false
+    var first = false
+    var last = false
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            ZStack {
+                Circle().fill(filled ? q.inkColor : q.pageColor)
+                if !filled { Circle().strokeBorder(q.mutedColor, lineWidth: 1) }
+            }
+            .frame(width: 7, height: 7)
+            .padding(.top, 6)
+            content.frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.bottom, last ? 0 : 12)
+        .background(alignment: .topLeading) {
+            VStack(spacing: 0) {
+                Rectangle().fill(first ? Color.clear : q.lineColor).frame(width: 1, height: 9.5)
+                Rectangle().fill(last ? Color.clear : q.lineColor).frame(width: 1)
+            }
+            .padding(.leading, 3)
+        }
+        .accessibilityElement(children: .contain)
+    }
+}
+
+extension View {
+    /// This as a stop on Stipple's timeline (`on`), or as it is.
+    @ViewBuilder func qTimelineStop(_ on: Bool, filled: Bool = false, first: Bool, last: Bool) -> some View {
+        if on {
+            QTimelineStop(filled: filled, first: first, last: last) { self }
+        } else {
+            self
+        }
+    }
+}
+
+/// A month over its days: a small label over a rule; a slab heading over a
+/// dotted rule in Press; a semibold line with its count in Stipple.
+struct QMonthHeading: View {
+    @Environment(\.quire) private var q
+    let title: String
+    let count: Int
+
+    var body: some View {
+        if q.isPress {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title).font(q.heading(22, weight: .semibold)).foregroundStyle(q.inkColor)
+                QRule()
+            }
+            .accessibilityAddTraits(.isHeader)
+        } else if q.isStipple {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).font(q.ui(13, weight: .semibold)).foregroundStyle(q.inkColor)
+                Spacer()
+                Text("\(count) \(count == 1 ? "entry" : "entries")").font(q.ui(12)).foregroundStyle(q.mutedColor)
+            }
+            .padding(.bottom, 6)
+            .overlay(alignment: .bottom) { QRule() }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+        } else {
+            QLabel(title, trailing: "\(count)")
+                .padding(.bottom, 4).overlay(alignment: .bottom) { QRule() }
+        }
+    }
+}
+
+/// A day over its entries. Press puts today on a dotted disc; Stipple sets the
+/// day in sentence case, today in ink.
+struct QDayHeading: View {
+    @Environment(\.quire) private var q
+    let date: String
+
+    var body: some View {
+        let isToday = date == JournalStore.nowDate()
+        if q.isPress && isToday {
+            HStack(spacing: 8) {
+                QDotDisc(text: String(Int(date.suffix(2)) ?? 0))
+                Text((QDate.weekday(date) + " · today").uppercased()).tracking(1.4)
+                    .font(q.label(12, weight: .semibold)).foregroundStyle(q.inkColor)
+            }
+            .accessibilityElement(children: .combine)
+        } else if q.isStipple {
+            Text(QDate.weekdayDay(date) + (isToday ? " · today" : ""))
+                .font(q.ui(12, weight: isToday ? .medium : .regular))
+                .foregroundStyle(isToday ? q.inkColor : q.mutedColor)
+        } else {
+            Text(QDate.fullDay(date).uppercased()).tracking(1.4)
+                .font(q.label(q.isPress ? 12 : 11, weight: q.isPress ? .semibold : .regular)).foregroundStyle(q.mutedColor)
+        }
+    }
+}
+
+extension View {
+    /// The selected row: Press's `dot_s` field with a `dot_l` edge, Stipple's
+    /// accent_soft with rounded corners, the accent_soft and accent edge elsewhere.
+    func qSelectedRow(_ on: Bool) -> some View { modifier(QSelectedRow(on: on)) }
+    /// The face, filter or tab you're on: Press underlines it with a row of dots,
+    /// Stipple puts it on a soft pill; the others say it with colour and weight.
+    func qSelectedFace(_ on: Bool, stretch: Bool = false) -> some View { modifier(QSelectedFace(on: on, stretch: stretch)) }
+}
+
+private struct QSelectedRow: ViewModifier {
+    @Environment(\.quire) private var q
+    let on: Bool
+    func body(content: Content) -> some View {
+        if q.isPress {
+            content
+                .background { if on { QDotScreen(size: .s) } }
+                .overlay(alignment: .leading) { if on { QDotScreen(size: .l).frame(width: 3) } }
+        } else if q.isStipple {
+            content.background(on ? q.accentSoftColor : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+        } else {
+            content
+                .background(on ? q.accentSoftColor : Color.clear)
+                .overlay(alignment: .leading) { if on { Rectangle().fill(q.accentColor).frame(width: 3) } }
+        }
+    }
+}
+
+private struct QSelectedFace: ViewModifier {
+    @Environment(\.quire) private var q
+    let on: Bool
+    let stretch: Bool
+    func body(content: Content) -> some View {
+        if q.isPress {
+            content
+                .padding(.bottom, 5)
+                .overlay(alignment: .bottomLeading) {
+                    if on { QDotRule(height: 4).frame(width: stretch ? 56 : nil) }
+                }
+        } else if q.isStipple {
+            content
+                .padding(.horizontal, 8).frame(minHeight: 32)
+                .background(on ? q.accentSoftColor : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+                .padding(.horizontal, stretch ? -8 : 0)
+        } else {
+            content
+        }
     }
 }
 

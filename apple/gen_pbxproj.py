@@ -83,6 +83,7 @@ swift_files = [
     ('InboxScreen',    'Design/InboxScreen.swift',     'Design'),
     ('JournalScreen',  'Design/JournalScreen.swift',   'Design'),
     ('ReaderScreen',   'Design/ReaderScreen.swift',    'Design'),
+    ('QuireStipple',   'Design/QuireStipple.swift',    'Design'),
     ('ComposerScreen', 'Design/ComposerScreen.swift',  'Design'),
     ('RetimeSheet',    'Design/RetimeSheet.swift',     'Design'),
     ('LookBackScreen', 'Design/LookBackScreen.swift',  'Design'),
@@ -114,6 +115,8 @@ swift_files = [
     ('CalendarView',    'Views/CalendarView.swift',     'Views'),
     ('MediaPreview',    'Views/MediaPreview.swift',      'Views'),
     ('AnimatedImageView','Views/AnimatedImageView.swift','Views'),
+    # The two-ink picture shader (a Metal source compiled into the app's default library).
+    ('TwoInk',          'Views/TwoInk.metal',            'Views'),
     ('AssetsView',      'Views/AssetsView.swift',       'Views'),
     ('ExternalDisplay',  'Views/ExternalDisplayView.swift', 'Views'),
     ('ExternalSettings', 'Views/ExternalSettings.swift', 'Views'),
@@ -329,7 +332,7 @@ def pbxproj():
     # ---- PBXFileReference ----
     a('/* Begin PBXFileReference section */')
     for name, path, _ in swift_files:
-        a(f'\t\t{IDs[name]} /* {base(path)} */ = {{isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = {path if name in ("QuireCore", "KitCommandPalette", "KitTabReselect") else base(path)}; sourceTree = "<group>"; }};')
+        a(f'\t\t{IDs[name]} /* {base(path)} */ = {{isa = PBXFileReference; lastKnownFileType = {"sourcecode.metal" if path.endswith(".metal") else "sourcecode.swift"}; path = {path if name in ("QuireCore", "KitCommandPalette", "KitTabReselect") else base(path)}; sourceTree = "<group>"; }};')
     for name, path, ftype in resources:
         a(f'\t\t{IDs[name]} /* {base(path)} */ = {{isa = PBXFileReference; lastKnownFileType = {ftype}; path = {path if name == "SharedThemes" else base(path)}; sourceTree = "<group>"; }};')
     a(f'\t\t{IDs["iOSInfoPlist"]} /* iOS/Info.plist */ = {{isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; }};')

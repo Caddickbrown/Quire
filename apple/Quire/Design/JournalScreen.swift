@@ -122,12 +122,10 @@ struct JournalScreen: View {
                 }
                 ForEach(months) { month in
                     VStack(alignment: .leading, spacing: 16) {
-                        QLabel(QDate.monthYear(month.id + "-01"), trailing: "\(month.count)")
-                            .padding(.bottom, 4).overlay(alignment: .bottom) { QRule() }
+                        QMonthHeading(title: QDate.monthYear(month.id + "-01"), count: month.count)
                         ForEach(month.days, id: \.date) { day in
                             VStack(alignment: .leading, spacing: 10) {
-                                Text(QDate.fullDay(day.date).uppercased()).tracking(1.4)
-                                    .font(q.label(11)).foregroundStyle(q.mutedColor)
+                                QDayHeading(date: day.date)
                                 ForEach(day.entries.reversed()) { entry in
                                     let ref = EntryRef(entry: entry, source: source(entry))
                                     QEntryRow(entry: entry, selected: entry.id == selectedID, onOpen: { open(ref) },
@@ -266,7 +264,7 @@ struct JournalScreen: View {
     }
 
     private var filters: some View {
-        HStack(spacing: 18) {
+        HStack(spacing: q.isStipple ? 6 : 18) {
             filterLink("All", on: !starredOnly) { starredOnly = false }
             filterLink("Starred", on: starredOnly) { starredOnly.toggle() }
             Spacer()
@@ -277,9 +275,11 @@ struct JournalScreen: View {
         Button(action: action) {
             Text(q.caps(title))
                 .tracking(q.isMarathon ? 1.2 : 0)
-                .font(q.isMarathon ? q.label(12, weight: on ? .medium : .regular) : q.ui(14, weight: on ? .semibold : .regular))
-                .foregroundStyle(on ? q.accentColor : q.inkColor)
-                .underline(on, color: q.accentColor)
+                .font(q.isMarathon ? q.label(12, weight: on ? .medium : .regular)
+                      : q.isStipple ? q.ui(13, weight: on ? .medium : .regular) : q.ui(14, weight: on ? .semibold : .regular))
+                .foregroundStyle(on ? q.emphasisColor : q.inkColor)
+                .underline(on && !q.isPress && !q.isStipple, color: q.accentColor)
+                .qSelectedFace(on)
                 .frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)

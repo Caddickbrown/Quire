@@ -134,16 +134,17 @@ struct LookBackScreen: View {
         if !years.isEmpty {
             VStack(alignment: .leading, spacing: 18) {
                 QLabel("On this day").qArrive()
-                ForEach(years) { year in
-                    VStack(alignment: .leading, spacing: 8) {
-                        QYearHeading(year: year.year, ago: year.ago)
+                ForEach(Array(years.enumerated()), id: \.element.id) { index, year in
+                    VStack(alignment: .leading, spacing: q.isStipple ? 2 : 8) {
+                        QYearHeading(year: year.year, ago: year.ago, date: year.items.first?.date)
                         ForEach(year.items, id: \.item.id) { dated in
                             let ref = EntryRef(entry: dated.item, source: .archive(date: dated.date))
                             let on = ref.entry.id == selected.flatMap { refs.indices.contains($0) ? refs[$0].entry.id : nil }
                             Button { open(ref) } label: {
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(dated.item.qTitle.isEmpty ? "Untitled" : dated.item.qTitle)
-                                        .font(q.writing(20)).foregroundStyle(q.inkColor)
+                                        .font(q.isStipple ? q.ui(13) : q.writing(20))
+                                        .foregroundStyle(q.isStipple ? q.mutedColor : q.inkColor)
                                         .multilineTextAlignment(.leading)
                                     if !dated.item.qExcerpt.isEmpty {
                                         Text(dated.item.qExcerpt).font(q.writing(16, italic: true))
@@ -161,6 +162,7 @@ struct LookBackScreen: View {
                             .qFanIn(min(6, refs.firstIndex { $0.entry.id == dated.item.id } ?? 0))
                         }
                     }
+                    .qTimelineStop(q.isStipple, first: index == 0, last: index == years.count - 1)
                 }
             }
         }

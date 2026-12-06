@@ -24,6 +24,8 @@ struct AnimatedImageView: View {
     var label: String = "Animated image"
     /// Ink for an ink-only image.
     var tint: Color = .primary
+    /// Its second ink (the red plate), when there is one: the theme's accent.
+    var spot: Color? = nil
     var buttonFont: Font = .callout.weight(.semibold)
 
     private enum Loaded { case waiting, frames(AnimatedFrames), still }
@@ -34,11 +36,13 @@ struct AnimatedImageView: View {
             switch loaded {
             case .frames(let frames):
                 AnimatedFramesView(frames: frames, label: label, ink: MediaTraits.of(url).ink,
-                                   tint: tint, buttonFont: buttonFont)
+                                   tint: tint, spot: spot, buttonFont: buttonFont)
             case .still:
                 // Couldn't decode as an animation: the first frame, as before.
                 if let image = RowThumbnail.load(url, side: maxPixel) {
-                    image.resizable().scaledToFit().foregroundStyle(tint)
+                    let ink = MediaTraits.of(url).ink && spot != nil
+                    (ink ? image.renderingMode(.original) : image).resizable().scaledToFit().foregroundStyle(tint)
+                        .qTwoInk(ink, ink: tint, spot: spot ?? tint)
                         .accessibilityLabel(label)
                 }
             case .waiting:
@@ -61,9 +65,11 @@ struct AnimatedImageView: View {
 struct AnimatedFramesView: View {
     let frames: AnimatedFrames
     var label: String = "Animated image"
-    /// Ink only: each frame drawn as a template in `tint`.
+    /// Ink only: each frame drawn as a template in `tint`, or with `spot` in two
+    /// inks (black → `tint`, red → `spot`), frame by frame.
     var ink = false
     var tint: Color = .primary
+    var spot: Color? = nil
     var buttonFont: Font = .callout.weight(.semibold)
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -102,9 +108,11 @@ struct AnimatedFramesView: View {
 
     private func frame(_ i: Int) -> some View {
         let image = Image(frames.frames[i], scale: 1, label: Text(label))
-        return (ink ? image.renderingMode(.template) : image)
+        let twoInk = ink && spot != nil
+        return (twoInk ? image.renderingMode(.original) : ink ? image.renderingMode(.template) : image)
             .resizable().scaledToFit()
             .foregroundStyle(tint)
+            .qTwoInk(twoInk, ink: tint, spot: spot ?? tint)
     }
 
     /// Play / Pause: an icon with its word, a 44-point target, square edges.
@@ -133,5 +141,18 @@ struct AnimatedFramesView: View {
         .padding(8)
         .accessibilityLabel(running ? "Pause animation" : "Play animation")
         .help(running ? "Pause the animation" : "Play the animation")
+    }
+}
+
+extension View {
+    /// An ink-only image in two inks (`Views/TwoInk.metal`): its black in `ink`,
+    /// its red in `spot`, the paper left clear. Pass the image unshaded
+    /// (`.renderingMode(.original)`); a template has lost its colours.
+    @ViewBuilder func qTwoInk(_ on: Bool, ink: Color, spot: Color) -> some View {
+        if on {
+            colorEffect(ShaderLibrary.quireTwoInk(.color(ink), .color(spot)))
+        } else {
+            self
+        }
     }
 }

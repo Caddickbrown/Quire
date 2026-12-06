@@ -49,23 +49,47 @@ struct ReaderScreen: View {
     }
 
     private var current: EntryRef { EntryRef(entry: entry, source: ref.source) }
+
+    private var titleFont: Font {
+        if q.isMarathon { return q.display(30) }
+        if q.isPress { return q.heading(31, weight: q.headFontWeight, italic: !entry.qHasTitle) }
+        if q.isStipple { return q.ui(24, weight: .medium) }
+        return q.writing(34, weight: .medium, italic: !entry.qHasTitle)
+    }
+
+    /// The first picture in the body (Stipple's band is made from it).
+    private var firstPicture: URL? {
+        for block in parsed.blocks(of: entry.shownBody) {
+            if case .media(let path, _) = block, MediaKind(path: path) == .image {
+                return store.assetURL(forRelative: path)
+            }
+        }
+        return nil
+    }
     private var isDraft: Bool { ref.source == .inbox }
 
     var body: some View {
         VStack(spacing: 0) {
             actionBar
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    Text(QMarkdown.emphasis(q.caps(entry.qHasTitle ? entry.displayTitle : "Untitled")))
-                        .font(q.isMarathon ? q.display(30) : q.writing(34, weight: .medium, italic: !entry.qHasTitle))
-                        .foregroundStyle(entry.qHasTitle ? q.inkColor : q.mutedColor)
-                        .fixedSize(horizontal: false, vertical: true)
-                    QTitleRule().qDrawIn()
-                    ForEach(Array(parsed.blocks(of: entry.shownBody).enumerated()), id: \.offset) { _, block in blockView(block) }
-                    footer
+                VStack(spacing: 0) {
+                    // Stipple: the entry's first picture, dithered, across the column.
+                    if q.isStipple, let url = firstPicture { QStippleBand(url: url) }
+                    VStack(alignment: .leading, spacing: q.isStipple ? 12 : q.isPress ? 14 : 20) {
+                        Text(QMarkdown.emphasis(q.caps(entry.qHasTitle ? entry.displayTitle : "Untitled")))
+                            .font(titleFont)
+                            .foregroundStyle(entry.qHasTitle ? q.inkColor : q.mutedColor)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if q.isStipple {
+                            QDetailsRow(entry: entry, isDraft: isDraft) { onRetime(current) }
+                        }
+                        QTitleRule().qDrawIn()
+                        ForEach(Array(parsed.blocks(of: entry.shownBody).enumerated()), id: \.offset) { _, block in blockView(block) }
+                        footer
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, q.isStipple ? 20 : 26).padding(.top, q.isStipple ? 4 : 12).padding(.bottom, 40)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 26).padding(.top, 12).padding(.bottom, 40)
                 .background(QScrollAttach(handle: scroller))
             }
         }
@@ -98,7 +122,7 @@ struct ReaderScreen: View {
                 if onClose == nil { QLink(title: "‹ Back") { close() } }
                 Spacer()
                 action(entry.isStarred ? "star.fill" : "star", entry.isStarred ? "Starred" : "Star",
-                       color: entry.isStarred ? q.accentColor : q.mutedColor) {
+                       color: entry.isStarred ? (q.isStipple ? q.inkColor : q.spotColor) : (q.isPress || q.isStipple ? q.inkColor : q.mutedColor)) {
                     store.toggleStar(entry, source: ref.source); refresh()
                 }
                 if isDraft {
@@ -111,6 +135,8 @@ struct ReaderScreen: View {
                 CommandMenuButton()
             }
             .padding(.horizontal, 20)
+            // Stipple says when in its details row, under the title.
+            if !q.isStipple {
             Button { onRetime(current) } label: {
                 Text("\(QDate.fullDay(entry.date)), \(QDate.time(entry.ts))")
                     .font(q.ui(13)).foregroundStyle(q.inkColor)
@@ -118,8 +144,9 @@ struct ReaderScreen: View {
                     .frame(maxWidth: .infinity, alignment: .leading).frame(minHeight: 44)
                     .padding(.horizontal, 26).contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.quire)
             .accessibilityHint("Changes the date and time")
+            }
             if let failure {
                 Text(failure).font(q.ui(13)).foregroundStyle(q.accentColor)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -138,7 +165,7 @@ struct ReaderScreen: View {
                 .foregroundStyle(color)
                 .frame(width: 44, height: 44).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.quire)
         .accessibilityLabel(label)
     }
 
@@ -327,12 +354,31 @@ struct ReaderScreen: View {
         switch block {
         case .heading(let text, let level):
             Text(QMarkdown.inline(text, accent: q.accentColor))
-                .font(q.writing(level == 1 ? 28 : 23, weight: .medium)).foregroundStyle(q.inkColor)
+                .font(q.isStipple ? q.ui(level == 1 ? 20 : 17, weight: .medium)
+                      : q.heading(level == 1 ? 28 : 23, weight: q.isPress ? .semibold : .medium)).foregroundStyle(q.inkColor)
                 .padding(.top, 8)
         case .quote(let text):
-            Text(QMarkdown.inline(text, accent: q.accentColor))
-                .font(q.writing(19, italic: true)).foregroundStyle(q.mutedColor).lineSpacing(6)
-                .padding(.leading, 16)
+            if q.isPress {
+                // A bar of the dot screen at its heaviest, the quote in muted italic.
+                HStack(alignment: .top, spacing: 14) {
+                    QDotScreen(size: .l).frame(width: 9)
+                    Text(QMarkdown.inline(text, accent: q.accentColor))
+                        .font(q.writing(fontSize, italic: true)).foregroundStyle(q.mutedColor).lineSpacing(fontSize * 0.45)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            } else if q.isStipple {
+                Text(QMarkdown.inline(text, accent: q.accentColor))
+                    .font(q.writing(fontSize - 3, italic: true)).foregroundStyle(q.mutedColor).lineSpacing((fontSize - 3) * 0.6)
+                    .padding(.leading, 16)
+                    .overlay(alignment: .topLeading) {
+                        Text("\u{201C}").font(q.ui(20)).foregroundStyle(q.mutedColor).offset(y: -4).accessibilityHidden(true)
+                    }
+            } else {
+                Text(QMarkdown.inline(text, accent: q.accentColor))
+                    .font(q.writing(19, italic: true)).foregroundStyle(q.mutedColor).lineSpacing(6)
+                    .padding(.leading, 16)
+            }
         case .media(let path, let caption):
             VStack(spacing: 8) {
                 mediaView(path, caption: caption)
@@ -344,8 +390,11 @@ struct ReaderScreen: View {
                 }
             }
         case .text(let text):
+            // Stipple's Inter reads smaller: 15/1.65 at the default size.
+            let size = q.isStipple ? fontSize - 3 : q.isPress ? fontSize : fontSize + 2
             Text(QMarkdown.inline(text, accent: q.accentColor))
-                .font(q.writing(fontSize + 2)).foregroundStyle(q.inkColor).lineSpacing(8)
+                .font(q.writing(size)).foregroundStyle(q.inkColor)
+                .lineSpacing(q.isStipple ? size * 0.65 : q.isPress ? size * 0.55 : 8)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -379,8 +428,10 @@ struct ReaderScreen: View {
             Spacer()
             if let file = entry.file { Text(file).lineLimit(1).truncationMode(.head) }
         }
-        .font(q.mono(11)).foregroundStyle(q.mutedColor)
-        .padding(.top, 10)
+        .font(q.isStipple ? q.ui(11.5) : q.mono(11)).foregroundStyle(q.mutedColor)
+        .padding(.top, q.isStipple ? 8 : 10)
+        .overlay(alignment: .top) { if q.isStipple { QRule() } }
+        .padding(.top, q.isStipple ? 4 : 0)
     }
 }
 
@@ -407,14 +458,16 @@ private struct ReaderImage: View {
         Group {
             switch loaded {
             case .image(let image):
-                // An ink-only image is a template: it takes the page's ink.
-                image.resizable().scaledToFit().frame(maxWidth: .infinity)
+                // An ink-only image takes the page's ink, and its red plate the accent.
+                let ink = MediaTraits.of(url).ink
+                (ink ? image.renderingMode(.original) : image).resizable().scaledToFit().frame(maxWidth: .infinity)
                     .foregroundStyle(q.inkColor)
+                    .qTwoInk(ink, ink: q.inkColor, spot: q.spotColor)
                     .accessibilityLabel(caption.isEmpty ? "Attached photo" : caption)
             case .animated(let frames):
                 AnimatedFramesView(frames: frames,
                                    label: caption.isEmpty ? "Attached animation" : caption,
-                                   ink: MediaTraits.of(url).ink, tint: q.inkColor,
+                                   ink: MediaTraits.of(url).ink, tint: q.inkColor, spot: q.spotColor,
                                    buttonFont: q.ui(14, weight: .semibold))
                     .frame(maxWidth: .infinity)
             case .missing:

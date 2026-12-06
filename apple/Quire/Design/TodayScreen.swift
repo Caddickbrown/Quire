@@ -410,8 +410,61 @@ struct TodayScreen: View {
         .animation(reduceMotion ? nil : QMotion.settle, value: filedToday.map(\.id))
     }
 
+    /// Stipple: On this day as a timeline, today's newest entry on a filled dot
+    /// and each earlier year on a hollow one.
+    private func onThisDayTimeline(_ years: [OnThisDayYears.Year<Memory>]) -> some View {
+        let shown = Array(years.prefix(Self.yearsShown))
+        let latest = filedToday.first
+        return VStack(alignment: .leading, spacing: 12) {
+            QLabel("On this day")
+            VStack(alignment: .leading, spacing: 0) {
+                if let latest {
+                    QTimelineStop(filled: true, first: true, last: shown.isEmpty) {
+                        Button { open(id: latest.id, ref: EntryRef(entry: latest, source: .archive(date: today))) } label: {
+                            stopText("Today", date: today, titles: [latest.qTitle])
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                ForEach(Array(shown.enumerated()), id: \.element.id) { i, year in
+                    QTimelineStop(first: latest == nil && i == 0, last: i == shown.count - 1) {
+                        Button {
+                            if let first = year.items.first { open(id: first.item.id, ref: first.item.ref) }
+                        } label: {
+                            stopText(year.ago.prefix(1).uppercased() + year.ago.dropFirst(),
+                                     date: year.items.first?.date ?? year.year, titles: year.items.map(\.item.title))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            if years.count > Self.yearsShown {
+                let more = years.count - Self.yearsShown
+                Text("\(more) more year\(more == 1 ? "" : "s") in Look back").font(q.ui(13)).foregroundStyle(q.mutedColor)
+            }
+        }
+    }
+
+    private func stopText(_ heading: String, date: String, titles: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(heading).font(q.ui(13, weight: .medium)).foregroundStyle(q.inkColor)
+                Spacer()
+                Text(QDate.dayYear(date)).font(q.label(11)).foregroundStyle(q.mutedColor)
+            }
+            ForEach(Array(titles.enumerated()), id: \.offset) { _, title in
+                Text(title.isEmpty ? "Untitled" : title).font(q.ui(13)).foregroundStyle(q.mutedColor)
+                    .multilineTextAlignment(.leading)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).frame(minHeight: 44, alignment: .top)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
     private func onThisDaySection(_ years: [OnThisDayYears.Year<Memory>]) -> some View {
-        VStack(alignment: .leading, spacing: 18) {
+        if q.isStipple { return AnyView(onThisDayTimeline(years)) }
+        return AnyView(VStack(alignment: .leading, spacing: 18) {
             QLabel("On this day")
             ForEach(years.prefix(Self.yearsShown)) { year in
                 VStack(alignment: .leading, spacing: 8) {
@@ -442,7 +495,7 @@ struct TodayScreen: View {
                 let more = years.count - Self.yearsShown
                 Text("\(more) more year\(more == 1 ? "" : "s") in Look back").font(q.ui(13)).foregroundStyle(q.mutedColor)
             }
-        }
+        })
     }
 }
 

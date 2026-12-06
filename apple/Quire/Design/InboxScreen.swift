@@ -68,12 +68,10 @@ struct InboxScreen: View {
                 }
                 ForEach(months) { month in
                     VStack(alignment: .leading, spacing: 16) {
-                        QLabel(QDate.monthYear(month.id + "-01"), trailing: "\(month.count)")
-                            .padding(.bottom, 4).overlay(alignment: .bottom) { QRule() }
+                        QMonthHeading(title: QDate.monthYear(month.id + "-01"), count: month.count)
                         ForEach(month.days, id: \.date) { day in
                             VStack(alignment: .leading, spacing: 10) {
-                                Text(QDate.fullDay(day.date).uppercased()).tracking(1.4)
-                                    .font(q.label(11)).foregroundStyle(q.mutedColor)
+                                QDayHeading(date: day.date)
                                 ForEach(day.entries) { entry in
                                     QEntryRow(entry: entry, selected: entry.id == selectedID,
                                               onOpen: { openDraft(entry) }, onDelete: { store.deleteDraft(entry) })

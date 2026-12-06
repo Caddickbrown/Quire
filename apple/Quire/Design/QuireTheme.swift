@@ -37,12 +37,44 @@ struct QuireTheme: Decodable, Identifiable, Equatable {
     let signal: String?
     let onSignal: String?
     let flag: String?
+    /// The family the writing is set in ("Newsreader", "DM Mono", "Inter").
+    var writingFont: String? = nil
+    /// The headings' family when it isn't the writing's: "Zilla Slab" (Press), "Inter" (Stipple).
+    var displayFont: String? = nil
+    /// Press: the paper ("fibre") laid over the page, multiplied (light) or
+    /// screened (dark) at `textureOpacity`.
+    var texture: String? = nil
+    var textureOpacity: Double? = nil
+    /// Press: the dot screen. A `dotPitch` cell with a dot at each corner and the
+    /// centre (a 45° screen); `dotS`/`dotM`/`dotL` are diameters in points.
+    var dotPitch: CGFloat? = nil
+    var dotAngle: Double? = nil
+    var dotS: CGFloat? = nil
+    var dotM: CGFloat? = nil
+    var dotL: CGFloat? = nil
+    var inkPhotos: String? = nil
+    /// Stipple: the dithered picture band at the head of an entry. `band` behind,
+    /// dots in `bandInk`; `ditherDot` points a dot; `bandH` the band's height as a
+    /// share of the column's width; `bandFade` the share at its foot that thins
+    /// into the page; `motion` "drift" or "none".
+    var band: String? = nil
+    var bandInk: String? = nil
+    var dither: String? = nil
+    var ditherDot: CGFloat? = nil
+    var bandH: CGFloat? = nil
+    var bandFade: CGFloat? = nil
+    var motion: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, name, dark, page, ground, chrome, card, ink, muted, faint, line, line2, accent
         case accentSoft = "accent_soft", accentInk = "accent_ink", onAccent = "on_accent"
         case headWeight = "head_weight", ruleH = "rule_h"
         case signal, onSignal = "on_signal", flag
+        case writingFont = "writing_font", displayFont = "display_font"
+        case texture, textureOpacity = "texture_opacity"
+        case dotPitch = "dot_pitch", dotAngle = "dot_angle", dotS = "dot_s", dotM = "dot_m", dotL = "dot_l"
+        case inkPhotos = "ink_photos"
+        case band, bandInk = "band_ink", dither, ditherDot = "dither_dot", bandH = "band_h", bandFade = "band_fade", motion
     }
 
     static let storageKey = "quireTheme"
@@ -90,7 +122,10 @@ struct QuireTheme: Decodable, Identifiable, Equatable {
     }
 
     /// The same font is used by the native editor and its monitor mirror.
-    var editorFontName: String { isMarathon ? "ArchivoRoman-Regular" : "Newsreader16pt-Regular" }
+    var editorFontName: String {
+        if isMarathon { return "ArchivoRoman-Regular" }
+        return writingFont == "Inter" ? "Inter-Regular" : "Newsreader16pt-Regular"
+    }
     var accentInkColor: Color { Color(hex: accentInk) }
 
     var pageColor: Color { Color(hex: page) }
@@ -101,7 +136,11 @@ struct QuireTheme: Decodable, Identifiable, Equatable {
     var faintColor: Color { Color(hex: faint) }
     var lineColor: Color { Color(hex: line) }
     var line2Color: Color { Color(hex: line2) }
-    var accentColor: Color { Color(hex: accent) }
+    /// What takes the accent: links, tags, the selected tab, chips, the tint. In
+    /// Press that is the ink, and the accent proper is the spot (`spotColor`).
+    var accentColor: Color { Color(hex: isPress ? ink : accent) }
+    /// Stars and the new-entry +: the theme's accent, Press's one spot colour.
+    var spotColor: Color { Color(hex: accent) }
     var onAccentColor: Color { Color(hex: onAccent) }
     var accentSoftColor: Color { Color(hex: accentSoft) }
     var colorScheme: ColorScheme { dark ? .dark : .light }
@@ -118,6 +157,19 @@ struct QuireTheme: Decodable, Identifiable, Equatable {
     /// The two are the same colour in every other theme.
     var markColor: Color { accentColor }
     var flagColor: Color { Color(hex: flag ?? accent) }
+
+    /// Press is a look too: one ink, a paper texture, and every tint done as a
+    /// dot screen (rules, quote bars, the selected row, today, pressed buttons).
+    /// The spot colour (the accent) marks only stars and the new-entry +.
+    var isPress: Bool { dotPitch != nil }
+    /// Stipple: Inter throughout, hairlines, a details row in the reader, the
+    /// dithered picture band and the On this day timeline.
+    var isStipple: Bool { band != nil }
+    /// Colour for what other themes put in the accent (selected tabs, tags,
+    /// links): Press keeps those in ink and saves its spot colour.
+    var emphasisColor: Color { accentColor }
+    var bandColor: Color { Color(hex: band ?? page) }
+    var bandInkColor: Color { Color(hex: bandInk ?? ink) }
 }
 
 extension Color {
@@ -156,6 +208,8 @@ struct QuireThemed<Content: View>: View {
         let id = ProcessInfo.processInfo.environment["QUIRE_THEME"] ?? themeID
         let theme = QuireTheme.resolve(id, scheme: systemScheme)
         content
+            // Press's paper, over everything and never in the way.
+            .overlay { QPaper().ignoresSafeArea() }
             .environment(\.quire, theme)
             .tint(theme.accentColor)
             .foregroundStyle(theme.inkColor)
@@ -207,6 +261,58 @@ enum QuireFont {
 }
 
 extension QuireFont {
+    /// Zilla Slab, Press's headings: static instances, asked for by name.
+    static func zilla(_ size: CGFloat, weight: Font.Weight = .bold, italic: Bool = false) -> Font {
+        let w: String
+        switch weight {
+        case .bold, .heavy, .black: w = italic ? "SemiBold" : "Bold"   // no bold italic is bundled
+        case .semibold: w = "SemiBold"
+        default: w = "Medium"
+        }
+        return .custom("ZillaSlab-\(w)\(italic ? "Italic" : "")", size: size)
+    }
+
+    /// Inter, Stipple's one family: a variable font, its weight set on the
+    /// `wght` axis (the optical size follows the point size by itself).
+    static func inter(_ size: CGFloat, weight: Font.Weight = .regular, italic: Bool = false) -> Font {
+        #if canImport(UIKit)
+        return Font(uiInter(size, weight: axisValue(weight), italic: italic))
+        #elseif canImport(AppKit)
+        let wght = NSNumber(value: 2003265652)
+        let descriptor = NSFontDescriptor(fontAttributes: [
+            .name: italic ? "Inter-Italic" : "Inter-Regular",
+            .variation: [wght: axisValue(weight)],
+        ])
+        return Font(NSFont(descriptor: descriptor, size: size) ?? .systemFont(ofSize: size))
+        #else
+        return .system(size: size, weight: weight)
+        #endif
+    }
+    #if canImport(UIKit)
+    static func uiInter(_ size: CGFloat, weight: CGFloat = 400, italic: Bool = false) -> UIFont {
+        let wght = NSNumber(value: 2003265652)   // 'wght'
+        let descriptor = UIFontDescriptor(fontAttributes: [
+            .name: italic ? "Inter-Italic" : "Inter-Regular",
+            UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): [wght: weight],
+        ])
+        return UIFontMetrics.default.scaledFont(for: UIFont(descriptor: descriptor, size: size))
+    }
+    #endif
+
+    static func axisValue(_ weight: Font.Weight) -> CGFloat {
+        switch weight {
+        case .ultraLight: return 200
+        case .thin: return 100
+        case .light: return 300
+        case .medium: return 500
+        case .semibold: return 600
+        case .bold: return 700
+        case .heavy: return 800
+        case .black: return 900
+        default: return 400
+        }
+    }
+
     /// Archivo is a variable font with width and weight axes; Marathon's display
     /// face is its 125% width at weight 800.
     static func archivo(_ size: CGFloat, weight: CGFloat = 400, width: CGFloat = 100) -> Font {
@@ -234,32 +340,64 @@ extension QuireFont {
 
 /// The type of a theme: what reads as writing, as apparatus, as a readout.
 extension QuireTheme {
-    /// Writing and list titles: Newsreader, or Archivo in Marathon.
+    /// Writing and list titles: Newsreader, Archivo in Marathon, Inter in Stipple.
     func writing(_ size: CGFloat, weight: Font.Weight = .regular, italic: Bool = false) -> Font {
-        guard isMarathon else { return QuireFont.serif(size, weight: weight, italic: italic) }
-        return QuireFont.archivo(size, weight: Self.axis(weight))
+        if isMarathon { return QuireFont.archivo(size, weight: Self.axis(weight)) }
+        if writingFont == "Inter" { return QuireFont.inter(size, weight: weight, italic: italic) }
+        return QuireFont.serif(size, weight: weight, italic: italic)
     }
-    /// Big titles and figures: Newsreader, or Archivo Expanded Extra-Bold.
+    /// The weight `head_weight` asks for.
+    var headFontWeight: Font.Weight {
+        headWeight >= 650 ? .bold : headWeight >= 600 ? .semibold : headWeight >= 500 ? .medium : .regular
+    }
+    /// Big titles and figures: Newsreader, Archivo Expanded Extra-Bold in
+    /// Marathon, Zilla Slab in Press, Inter in Stipple.
     func display(_ size: CGFloat) -> Font {
         if isMarathon { return QuireFont.archivo(size, weight: 800, width: 125) }
-        return QuireFont.serif(size, weight: headWeight >= 650 ? .bold : headWeight >= 600 ? .semibold : headWeight >= 500 ? .medium : .regular)
+        switch displayFont {
+        case "Zilla Slab": return QuireFont.zilla(size, weight: headFontWeight)
+        case "Inter": return QuireFont.inter(size, weight: headFontWeight)
+        default: return QuireFont.serif(size, weight: headFontWeight)
+        }
     }
-    /// Words around the writing: Plex Sans, or Archivo in Marathon.
+    /// A heading below the page title (a month, an entry's title): the display
+    /// family at `weight` where the theme has one, else the writing's.
+    func heading(_ size: CGFloat, weight: Font.Weight = .medium, italic: Bool = false) -> Font {
+        switch displayFont {
+        case "Zilla Slab": return QuireFont.zilla(size, weight: weight, italic: italic)
+        case "Inter": return QuireFont.inter(size, weight: weight, italic: italic)
+        default: return writing(size, weight: weight, italic: italic)
+        }
+    }
+    /// "Quire" beside the mark: Newsreader italic, Zilla Slab semibold italic
+    /// in Press, Inter semibold in Stipple.
+    func wordmark(_ size: CGFloat) -> Font {
+        if isPress { return QuireFont.zilla(size * 1.12, weight: .semibold, italic: true) }
+        if isStipple { return QuireFont.inter(size * 0.7, weight: .semibold) }
+        return writing(size, italic: true)
+    }
+    /// Words around the writing: Plex Sans, Archivo in Marathon, Inter in Stipple.
     func ui(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        isMarathon ? QuireFont.archivo(size, weight: Self.axis(weight)) : QuireFont.sans(size, weight: weight)
+        if isMarathon { return QuireFont.archivo(size, weight: Self.axis(weight)) }
+        if isStipple { return QuireFont.inter(size, weight: weight) }
+        return QuireFont.sans(size, weight: weight)
     }
-    /// Small tracked labels and readouts: Plex Sans, or DM Mono in Marathon.
+    /// Small tracked labels and readouts: Plex Sans, DM Mono in Marathon, Inter in Stipple.
     func label(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        isMarathon ? QuireFont.dmMono(size, weight: weight) : QuireFont.sans(size, weight: weight)
+        if isMarathon { return QuireFont.dmMono(size, weight: weight) }
+        if isStipple { return QuireFont.inter(size, weight: weight) }
+        return QuireFont.sans(size, weight: weight)
     }
-    /// Times, counts, paths.
+    /// Times, counts, paths. Stipple has one family: Inter's tabular figures.
     func mono(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        isMarathon ? QuireFont.dmMono(size, weight: weight) : QuireFont.mono(size, weight: weight)
+        if isMarathon { return QuireFont.dmMono(size, weight: weight) }
+        if isStipple { return QuireFont.inter(size, weight: weight).monospacedDigit() }
+        return QuireFont.mono(size, weight: weight)
     }
     /// Text that Marathon sets in capitals (titles, labels); others keep its case.
     func caps(_ text: String) -> String { isMarathon ? text.uppercased() : text }
-    /// Letter-spacing for labels, in points.
-    func tracking(_ size: CGFloat) -> CGFloat { isMarathon ? size * 0.16 : size * 0.15 }
+    /// Letter-spacing for labels, in points. Stipple's labels are barely tracked.
+    func tracking(_ size: CGFloat) -> CGFloat { isMarathon ? size * 0.16 : isStipple ? size * 0.055 : size * 0.15 }
 
     private static func axis(_ weight: Font.Weight) -> CGFloat {
         switch weight {
@@ -308,12 +446,16 @@ struct QLabel: View {
     private var size: CGFloat { q.isMarathon ? 10.5 : 11 }
 }
 
-/// A hairline in the theme's line colour.
+/// A hairline in the theme's line colour; in Press a row of dots.
 struct QRule: View {
     @Environment(\.quire) private var q
     var body: some View {
-        Rectangle().fill(q.lineColor).frame(height: 1)
-            .accessibilityHidden(true)
+        if q.isPress {
+            QDotRule()
+        } else {
+            Rectangle().fill(q.lineColor).frame(height: 1)
+                .accessibilityHidden(true)
+        }
     }
 }
 
@@ -362,7 +504,10 @@ struct QMark: Shape {
 struct QTitleRule: View {
     @Environment(\.quire) private var q
     var body: some View {
-        if q.isMarathon {
+        if q.isPress || q.isStipple {
+            // Press and Stipple set the title straight above the text.
+            EmptyView()
+        } else if q.isMarathon {
             HStack(spacing: 4) {
                 ForEach(0..<5, id: \.self) { _ in Rectangle().fill(q.markColor).frame(width: 14, height: 6) }
             }
@@ -372,6 +517,302 @@ struct QTitleRule: View {
                 .accessibilityHidden(true)
         }
     }
+}
+
+/// Quire's mark as each theme draws it: the stroke (`lineWidth` points in the
+/// older themes); in Press a crisp stroke, beaded with dots like the screen at
+/// 48pt and up; in Stipple ordered-dithered dots in `band_ink` from 24pt up
+/// (1pt dots, 2pt from 48pt) and the crisp stroke below.
+struct QLogo: View {
+    @Environment(\.quire) private var q
+    var width: CGFloat
+    var height: CGFloat
+    var color: Color? = nil
+    var lineWidth: CGFloat = 4
+
+    var body: some View {
+        let scale = min(width / 62, height / 70)
+        Group {
+            if q.isStipple && height >= 24 {
+                Image(decorative: QDitheredMark.image(width: width, height: height), scale: 1)
+                    .renderingMode(.template).interpolation(.none).resizable()
+                    .foregroundStyle(color ?? q.bandInkColor)
+            } else if q.isPress && height >= 48 {
+                QMark().stroke(color ?? q.inkColor, style: StrokeStyle(lineWidth: 4.6 * scale, lineCap: .round,
+                                                                    dash: [0, 3.3 * scale]))
+            } else if q.isPress || q.isStipple {
+                QMark().stroke(color ?? q.inkColor, style: StrokeStyle(lineWidth: (q.isPress ? 5.5 : 6) * scale,
+                                                                    lineCap: .round, lineJoin: .round))
+            } else {
+                QMark().stroke(color ?? q.inkColor, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+            }
+        }
+        .frame(width: width, height: height)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The mark ordered-dithered (Bayer 8×8), as Stipple's design draws it: the
+/// stroke's soft-edged tone re-thresholded on a grid of `dot`-point cells.
+/// Made once per size and kept.
+enum QDitheredMark {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var made: [String: CGImage] = [:]
+
+    /// The mark's centre line, sampled: the three curves, the spine, the tail.
+    private static let points: [CGPoint] = {
+        func bez(_ p0: CGPoint, _ p1: CGPoint, _ p2: CGPoint, _ p3: CGPoint, n: Int = 120) -> [CGPoint] {
+            (0...n).map { i in
+                let t = CGFloat(i) / CGFloat(n), u = 1 - t
+                let a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t
+                return CGPoint(x: a * p0.x + b * p1.x + c * p2.x + d * p3.x, y: a * p0.y + b * p1.y + c * p2.y + d * p3.y)
+            }
+        }
+        func line(_ a: CGPoint, _ b: CGPoint, n: Int = 60) -> [CGPoint] {
+            (0...n).map { i in let t = CGFloat(i) / CGFloat(n); return CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t) }
+        }
+        func P(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
+        return bez(P(36, 24), P(76, 24), P(76, 76), P(36, 76)) + bez(P(36, 34), P(64, 34), P(64, 66), P(36, 66))
+            + bez(P(36, 44), P(52, 44), P(52, 56), P(36, 56)) + line(P(36, 24), P(36, 76)) + line(P(58, 66), P(76, 82))
+    }()
+
+    static func image(width: CGFloat, height: CGFloat) -> CGImage {
+        let dot: CGFloat = height >= 48 ? 2 : 1
+        let gw = max(8, Int((width / dot).rounded())), gh = max(8, Int((height / dot).rounded()))
+        let key = "\(gw)x\(gh)"
+        lock.lock(); let hit = made[key]; lock.unlock()
+        if let hit { return hit }
+        let soft: CGFloat = gh >= 56 ? 1.2 : gh >= 36 ? 0.8 : 0.7
+        let pad: CGFloat = 2, strokeW: CGFloat = 4.4
+        let x0 = 22 - pad, y0 = 18 - pad, w = 62 + 2 * pad, h = 70 + 2 * pad
+        var pixels = [UInt8](repeating: 0, count: gw * gh)
+        for j in 0..<gh {
+            for i in 0..<gw {
+                let x = x0 + (CGFloat(i) + 0.5) / CGFloat(gw) * w
+                let y = y0 + (CGFloat(j) + 0.5) / CGFloat(gh) * h
+                var d = CGFloat.greatestFiniteMagnitude
+                for p in points { d = min(d, hypot(x - p.x, y - p.y)) }
+                let tone = min(1, max(0, (strokeW / 2 + soft - d) / (2 * soft))) * 0.97
+                if tone > QDither.threshold(i, j) { pixels[j * gw + i] = 255 }
+            }
+        }
+        let image = QDither.mask(pixels, width: gw, height: gh)
+        lock.lock(); made[key] = image; lock.unlock()
+        return image
+    }
+}
+
+/// Ordered dithering on the 8×8 Bayer matrix, shared by the mark and Stipple's band.
+enum QDither {
+    static let bayer8: [[Double]] = {
+        var m: [[Int]] = [[0, 2], [3, 1]]
+        while m.count < 8 {
+            let n = m.count
+            var next = [[Int]](repeating: [Int](repeating: 0, count: n * 2), count: n * 2)
+            for y in 0..<n {
+                for x in 0..<n {
+                    let v = 4 * m[y][x]
+                    next[y][x] = v; next[y][x + n] = v + 2; next[y + n][x] = v + 3; next[y + n][x + n] = v + 1
+                }
+            }
+            m = next
+        }
+        return m.map { $0.map { (Double($0) + 0.5) / 64 } }
+    }()
+
+    static func threshold(_ x: Int, _ y: Int) -> CGFloat { CGFloat(bayer8[y & 7][x & 7]) }
+
+    /// White dots on clear (an alpha mask) from 0/255 coverage, `width` × `height`.
+    static func mask(_ coverage: [UInt8], width: Int, height: Int) -> CGImage {
+        var rgba = [UInt8](repeating: 0, count: width * height * 4)
+        for k in 0..<(width * height) where coverage[k] > 0 {
+            let a = coverage[k]
+            rgba[k * 4] = a; rgba[k * 4 + 1] = a; rgba[k * 4 + 2] = a; rgba[k * 4 + 3] = a
+        }
+        let space = CGColorSpaceCreateDeviceRGB()
+        let provider = CGDataProvider(data: Data(rgba) as CFData)!
+        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+                       space: space, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                       provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
+    }
+}
+
+// MARK: Press: the dot screen and the paper
+
+enum QDotSize { case s, m, l }
+
+extension QuireTheme {
+    /// A dot's diameter in points: `dot_s` (5%: the selected row), `dot_m`
+    /// (14%: rules, today) or `dot_l` (34%: quote bars, pressed).
+    func dotDiameter(_ size: QDotSize) -> CGFloat {
+        switch size {
+        case .s: return dotS ?? 1.1
+        case .m: return dotM ?? 1.8
+        case .l: return dotL ?? 2.8
+        }
+    }
+    var screenPitch: CGFloat { dotPitch ?? 6 }
+}
+
+/// A field of Press's dot screen: a `dot_pitch` cell with a dot at each corner
+/// and one in the centre, so the rows run at 45°. Sizes are points and don't
+/// grow with the text.
+struct QDotScreen: View {
+    @Environment(\.quire) private var q
+    var size: QDotSize = .m
+    var color: Color? = nil
+
+    var body: some View {
+        let pitch = q.screenPitch, d = q.dotDiameter(size), ink = color ?? q.inkColor
+        Canvas { context, area in
+            var path = Path()
+            var j = 0
+            while CGFloat(j) * pitch / 2 <= area.height + d {
+                let y = CGFloat(j) * pitch / 2
+                var x: CGFloat = j % 2 == 0 ? 0 : pitch / 2
+                while x <= area.width + d {
+                    path.addEllipse(in: CGRect(x: x - d / 2, y: y - d / 2, width: d, height: d))
+                    x += pitch
+                }
+                j += 1
+            }
+            context.fill(path, with: .color(ink))
+        }
+        .clipped()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Press's rule: one row of `dot_m` dots on the screen's pitch.
+struct QDotRule: View {
+    @Environment(\.quire) private var q
+    var size: QDotSize = .m
+    var height: CGFloat = 6
+
+    var body: some View {
+        let pitch = q.screenPitch, d = q.dotDiameter(size), ink = q.inkColor
+        Canvas { context, area in
+            var path = Path()
+            var x = pitch / 2
+            while x <= area.width {
+                path.addEllipse(in: CGRect(x: x - d / 2, y: area.height / 2 - d / 2, width: d, height: d))
+                x += pitch
+            }
+            context.fill(path, with: .color(ink))
+        }
+        .frame(height: height)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A figure on a disc of the dot screen, knocked out to the paper: today on
+/// Press's calendar and lists.
+struct QDotDisc: View {
+    @Environment(\.quire) private var q
+    let text: String
+    var diameter: CGFloat = 30
+    var font: Font? = nil
+
+    var body: some View {
+        ZStack {
+            QDotScreen(size: .m).clipShape(Circle())
+            Text(text).font(font ?? q.mono(13, weight: .medium)).foregroundStyle(q.inkColor)
+                .padding(.horizontal, 2)
+                .background(q.pageColor)
+        }
+        .frame(width: diameter, height: diameter)
+    }
+}
+
+/// The paper over a Press page: grain and long fibres, multiplied into the
+/// light sheet or screened onto the dark one at `texture_opacity`. Never
+/// takes a touch.
+struct QPaper: View {
+    @Environment(\.quire) private var q
+    var body: some View {
+        if q.texture != nil, let opacity = q.textureOpacity {
+            Image(decorative: QPaperTexture.image, scale: 1)
+                .resizable(resizingMode: .tile)
+                .blendMode(q.dark ? .screen : .multiply)
+                .opacity(opacity)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+/// A tile of grey noise with alpha, made once: per-point grain and, at 0.6 over
+/// it, fibres long across and short down (the mockup's two feTurbulence
+/// layers, base frequencies 0.85 and 0.006 × 0.12). It repeats seamlessly.
+enum QPaperTexture {
+    static let width = 512, height = 256
+
+    static let image: CGImage = {
+        var seed: UInt64 = 0x9E3779B97F4A7C15
+        func rnd() -> Double {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return Double(seed >> 11) / Double(1 << 53)
+        }
+        /// Smooth noise on a lattice that wraps, `cx` × `cy` cells over the tile.
+        func lattice(_ cx: Int, _ cy: Int) -> (Int, Int) -> Double {
+            let grid = (0..<(cx * cy)).map { _ in rnd() }
+            return { x, y in
+                let fx = Double(x) / Double(width) * Double(cx), fy = Double(y) / Double(height) * Double(cy)
+                let ix = Int(fx), iy = Int(fy)
+                let tx = fx - Double(ix), ty = fy - Double(iy)
+                let sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty)
+                func g(_ i: Int, _ j: Int) -> Double { grid[(j % cy) * cx + (i % cx)] }
+                let a = g(ix, iy) + (g(ix + 1, iy) - g(ix, iy)) * sx
+                let b = g(ix, iy + 1) + (g(ix + 1, iy + 1) - g(ix, iy + 1)) * sx
+                return a + (b - a) * sy
+            }
+        }
+        let f1 = lattice(3, 32), f2 = lattice(6, 64)
+        let a1 = lattice(3, 32), a2 = lattice(6, 64)
+        var rgba = [UInt8](repeating: 0, count: width * height * 4)
+        for y in 0..<height {
+            for x in 0..<width {
+                // Grain: a grey and an alpha per point, both about a half.
+                let g = 0.5 + (rnd() - 0.5) * 0.9, ga = 0.5 + (rnd() - 0.5) * 0.8
+                // Fibre: two octaves of the stretched lattice, at 0.6.
+                let f = 0.5 + ((f1(x, y) - 0.5) * 0.7 + (f2(x, y) - 0.5) * 0.35)
+                let fa = (0.5 + ((a1(x, y) - 0.5) * 0.7 + (a2(x, y) - 0.5) * 0.35)) * 0.6
+                let a = fa + ga * (1 - fa)
+                let c = a > 0 ? (f * fa + g * ga * (1 - fa)) / a : 0
+                let k = (y * width + x) * 4
+                let v = UInt8(max(0, min(255, c * a * 255)))
+                rgba[k] = v; rgba[k + 1] = v; rgba[k + 2] = v
+                rgba[k + 3] = UInt8(max(0, min(255, a * 255)))
+            }
+        }
+        let provider = CGDataProvider(data: Data(rgba) as CFData)!
+        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+                       space: CGColorSpaceCreateDeviceRGB(),
+                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                       provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)!
+    }()
+}
+
+/// Press's pressed state: the control fills with `dot_l` and its label sits on
+/// a paper knock-out, so it still reads at full contrast. Plain elsewhere.
+struct QPressButtonStyle: ButtonStyle {
+    @Environment(\.quire) private var q
+    func makeBody(configuration: Configuration) -> some View {
+        if q.isPress && configuration.isPressed {
+            configuration.label
+                .background(q.pageColor.padding(-2))
+                .background(QDotScreen(size: .l))
+        } else {
+            configuration.label.opacity(configuration.isPressed ? 0.6 : 1)
+        }
+    }
+}
+
+extension ButtonStyle where Self == QPressButtonStyle {
+    /// `.plain` with Press's dotted pressed state.
+    static var quire: QPressButtonStyle { QPressButtonStyle() }
 }
 
 /// A rectangle with its top-right corner cut off.

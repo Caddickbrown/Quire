@@ -68,6 +68,8 @@ extension EnvironmentValues {
 
 struct MediaBody: View {
     @EnvironmentObject private var store: JournalStore
+    /// For the second ink of a two-ink picture (the theme's accent).
+    @Environment(\.quire) private var q
     @Environment(\.quireOpenTag) private var openTag
     @Environment(\.accent) private var accent
     @AppStorage("highlightTags") private var highlightTags = true
@@ -385,13 +387,15 @@ struct MediaBody: View {
             if let url, thumbnailSide == nil, MediaTraits.of(url).animated {
                 // Played, not just its first frame (no larger than the page needs).
                 AnimatedImageView(url: url, maxPixel: Int(maxImageHeight * 3),
-                                  label: "Animated image", tint: textColor)
+                                  label: "Animated image", tint: textColor, spot: q.spotColor)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .frame(maxHeight: maxImageHeight)
                     .clipShape(RoundedRectangle(cornerRadius: 10))
             } else if let image = inlineImage(url) {
-                image.resizable().scaledToFit()
+                let ink = url.map { MediaTraits.of($0).ink } ?? false
+                (ink ? image.renderingMode(.original) : image).resizable().scaledToFit()
                     .foregroundStyle(textColor)   // the ink of an ink-only image
+                    .qTwoInk(ink, ink: textColor, spot: q.spotColor)   // and its red plate
                     .frame(maxWidth: .infinity, alignment: .center)
                     .frame(maxHeight: maxImageHeight)
                     .clipShape(RoundedRectangle(cornerRadius: 10))
