@@ -69,6 +69,9 @@ pub struct Theme {
     pub band_fade: Option<f32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub motion: Option<String>,
+    /// The monitor's layout on Apple: "broadsheet" (Press), "columns" (Stipple).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub desk: Option<String>,
 }
 
 impl Theme {
@@ -175,6 +178,8 @@ mod tests {
             assert!(rgb(t.band.as_deref().unwrap()).is_some() && rgb(t.band_ink.as_deref().unwrap()).is_some());
         }
         assert_eq!(theme("stipple-night").band.as_deref(), Some("#212D2E"));
+        assert_eq!(theme("press-night").desk.as_deref(), Some("broadsheet"));
+        assert_eq!(theme("stipple").desk.as_deref(), Some("columns"));
         // The older looks have none of them.
         let a = theme("almanac");
         assert!(!a.is_press() && !a.is_stipple() && a.display_font.is_none());

@@ -64,6 +64,8 @@ struct QuireTheme: Decodable, Identifiable, Equatable {
     var bandH: CGFloat? = nil
     var bandFade: CGFloat? = nil
     var motion: String? = nil
+    /// The monitor's layout: "broadsheet" (Press), "columns" (Stipple), else the usual desk.
+    var desk: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, name, dark, page, ground, chrome, card, ink, muted, faint, line, line2, accent
@@ -74,7 +76,7 @@ struct QuireTheme: Decodable, Identifiable, Equatable {
         case texture, textureOpacity = "texture_opacity"
         case dotPitch = "dot_pitch", dotAngle = "dot_angle", dotS = "dot_s", dotM = "dot_m", dotL = "dot_l"
         case inkPhotos = "ink_photos"
-        case band, bandInk = "band_ink", dither, ditherDot = "dither_dot", bandH = "band_h", bandFade = "band_fade", motion
+        case band, bandInk = "band_ink", dither, ditherDot = "dither_dot", bandH = "band_h", bandFade = "band_fade", motion, desk
     }
 
     static let storageKey = "quireTheme"
@@ -689,19 +691,22 @@ struct QDotRule: View {
     @Environment(\.quire) private var q
     var size: QDotSize = .m
     var height: CGFloat = 6
+    /// Down the page instead of across it (`height` is then its width).
+    var vertical = false
 
     var body: some View {
-        let pitch = q.screenPitch, d = q.dotDiameter(size), ink = q.inkColor
+        let pitch = q.screenPitch, d = q.dotDiameter(size), ink = q.inkColor, vertical = vertical
         Canvas { context, area in
             var path = Path()
-            var x = pitch / 2
-            while x <= area.width {
-                path.addEllipse(in: CGRect(x: x - d / 2, y: area.height / 2 - d / 2, width: d, height: d))
-                x += pitch
+            var t = pitch / 2
+            while t <= (vertical ? area.height : area.width) {
+                let c = vertical ? CGPoint(x: area.width / 2, y: t) : CGPoint(x: t, y: area.height / 2)
+                path.addEllipse(in: CGRect(x: c.x - d / 2, y: c.y - d / 2, width: d, height: d))
+                t += pitch
             }
             context.fill(path, with: .color(ink))
         }
-        .frame(height: height)
+        .frame(width: vertical ? height : nil, height: vertical ? nil : height)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

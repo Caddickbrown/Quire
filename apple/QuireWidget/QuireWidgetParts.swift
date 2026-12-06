@@ -191,7 +191,14 @@ struct QuireWidgetPage<Content: View>: View {
             .tint(theme.accentColor)
             // The figures are set to fit; past Large they would only clip.
             .dynamicTypeSize(...DynamicTypeSize.large)
-            .containerBackground(for: .widget) { paintsPage ? theme.pageColor : Color.clear }
+            .containerBackground(for: .widget) {
+                if paintsPage {
+                    // Press's paper over its page, as in the app.
+                    theme.pageColor.overlay { QPaper().environment(\.quire, theme) }
+                } else {
+                    Color.clear
+                }
+            }
     }
 }
 
@@ -204,6 +211,20 @@ struct WidgetMark: View {
         QMark().stroke(color, style: StrokeStyle(lineWidth: max(1.2, size / 7), lineCap: square ? .square : .round))
             .frame(width: size, height: size * 70 / 62)
             .accessibilityHidden(true)
+    }
+}
+
+/// The short rule under a widget's title: the accent bar, Press's dots, or
+/// nothing in Stipple (its titles stand on their own).
+struct WTitleRule: View {
+    @Environment(\.quire) private var q
+    var width: CGFloat
+    var body: some View {
+        if q.isPress {
+            QDotRule(height: 4).frame(width: width)
+        } else if !q.isStipple {
+            Rectangle().fill(q.accentColor).frame(width: width, height: q.ruleH)
+        }
     }
 }
 

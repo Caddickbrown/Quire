@@ -180,15 +180,19 @@ enum StippleDither {
 struct QStippleBand: View {
     @Environment(\.quire) private var q
     let url: URL
+    /// The picture's own size, centred on a band the full width (the monitor);
+    /// nil fills the width at `band_h`.
+    var imageSize: CGSize? = nil
+    /// The dot, in points (the monitor scales it up with its type).
+    var dot: CGFloat? = nil
     @State private var image: StippleBandImage?
-    @State private var width: CGFloat = 0
+    @State private var measured: CGFloat = 0
+
+    private var width: CGFloat { imageSize?.width ?? measured }
 
     var body: some View {
         let ratio = q.bandH ?? 0.56
-        Color.clear
-            .aspectRatio(1 / ratio, contentMode: .fit)
-            .frame(maxWidth: .infinity)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        frame
             .background { background }
             .overlay {
                 if let image {
@@ -198,6 +202,7 @@ struct QStippleBand: View {
                             .foregroundStyle(q.bandInkColor)
                         QStippleDrift(seeds: image.seeds, columns: image.columns, rows: image.rows, rising: q.dark)
                     }
+                    .frame(width: imageSize?.width, height: imageSize?.height)
                     .transition(.opacity)
                 }
             }
@@ -205,17 +210,30 @@ struct QStippleBand: View {
                 // Night: the dark band runs into the page rather than stopping.
                 if q.dark {
                     LinearGradient(colors: [q.pageColor.opacity(0), q.pageColor], startPoint: .top, endPoint: .bottom)
-                        .frame(height: 44)
+                        .frame(height: (imageSize?.height ?? measured * ratio) * 0.2)
                 }
             }
             .clipped()
-            .task(id: TaskKey(url: url, dark: q.dark, width: Int(width), fade: q.bandFade ?? 0.3, dot: q.ditherDot ?? 2)) {
+            .task(id: TaskKey(url: url, dark: q.dark, width: Int(width), fade: q.bandFade ?? 0.3, dot: dotSize)) {
                 await load()
             }
             .accessibilityElement()
             .accessibilityLabel("The entry's first picture, in dots")
             .accessibilityAddTraits(.isImage)
     }
+
+    @ViewBuilder private var frame: some View {
+        if let imageSize {
+            Color.clear.frame(maxWidth: .infinity).frame(height: imageSize.height)
+        } else {
+            Color.clear
+                .aspectRatio(1 / (q.bandH ?? 0.56), contentMode: .fit)
+                .frame(maxWidth: .infinity)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { measured = $0 }
+        }
+    }
+
+    private var dotSize: CGFloat { dot ?? q.ditherDot ?? 2 }
 
     private struct TaskKey: Equatable { let url: URL; let dark: Bool; let width: Int; let fade: CGFloat; let dot: CGFloat }
 
@@ -230,9 +248,9 @@ struct QStippleBand: View {
 
     private func load() async {
         guard width > 0 else { return }
-        let dot = q.ditherDot ?? 2
+        let dot = dotSize
         let columns = Int((width / dot).rounded(.down))
-        let rows = Int((width * (q.bandH ?? 0.56) / dot).rounded(.down))
+        let rows = Int(((imageSize?.height ?? width * (q.bandH ?? 0.56)) / dot).rounded(.down))
         let dark = q.dark, fade = q.bandFade ?? 0.3, url = url
         if let hit = StippleDither.cached(url, dark: dark, columns: columns, rows: rows, fade: fade) {
             image = hit

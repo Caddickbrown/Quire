@@ -70,7 +70,7 @@ struct ExternalDisplayRoot: View {
                                metrics: metrics)
                 } else if let store = model.store {
                     VStack(spacing: 0) {
-                        page(metrics: metrics).frame(maxWidth: .infinity, maxHeight: .infinity)
+                        page(metrics: metrics, look: q.desk).frame(maxWidth: .infinity, maxHeight: .infinity)
                             .overlay { DeskDateOverlay(metrics: metrics) }
                             .overlay { DeskConfirmOverlay(metrics: metrics) }
                             .overlay { DeskCommandOverlay(metrics: metrics) }
@@ -96,9 +96,15 @@ struct ExternalDisplayRoot: View {
         .preferredColorScheme(q.colorScheme)
     }
 
-    @ViewBuilder private func page(metrics: ExternalDisplayMetrics) -> some View {
+    @ViewBuilder private func page(metrics: ExternalDisplayMetrics, look: String?) -> some View {
         if settings.isOpen {
             ExternalSettingsView(metrics: metrics)
+        } else if look == "broadsheet" {
+            // Press: a printed page (Design/DeskLooks.swift).
+            DeskBroadsheet(content: model.content, metrics: metrics)
+        } else if look == "columns" {
+            // Stipple: the tree, the reading column and the rail.
+            DeskColumns(content: model.content, metrics: metrics)
         } else {
             switch model.content {
             case .idle:
@@ -359,7 +365,62 @@ private struct DeskConfirmOverlay: View {
         }
     }
 
-    private func card(_ r: DeskConfirm.Request) -> some View {
+    @ViewBuilder private func card(_ r: DeskConfirm.Request) -> some View {
+        if q.desk == "broadsheet" { pressCard(r) } else { plainCard(r) }
+    }
+
+    /// Press: a card ruled in ink under a heavy rule of dots; ↩ fills with the
+    /// dot screen, its label on a knock-out.
+    private func pressCard(_ r: DeskConfirm.Request) -> some View {
+        let u = metrics.text / 34.56
+        return VStack(alignment: .leading, spacing: 0) {
+            QDotScreen(size: .l).frame(height: 12)
+            VStack(alignment: .leading, spacing: 14 * u) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(r.kicker.uppercased()).font(q.ui(13 * u, weight: .semibold)).tracking(3 * u).foregroundStyle(q.mutedColor)
+                    Spacer()
+                    Text(r.when).font(q.mono(15 * u)).foregroundStyle(q.mutedColor)
+                }
+                Text(r.question).font(QuireFont.zilla(56 * u, weight: .bold)).lineLimit(2).minimumScaleFactor(0.6)
+                if !r.detail.isEmpty {
+                    Text(r.detail).font(q.writing(24 * u, italic: true)).lineLimit(2)
+                }
+                if !r.note.isEmpty {
+                    Text(r.note).font(q.ui(16 * u)).foregroundStyle(q.mutedColor).lineLimit(2)
+                }
+                if let error = confirm.error {
+                    Text(error).font(q.ui(16 * u)).foregroundStyle(q.spotColor).lineLimit(3)
+                }
+            }
+            .padding(.horizontal, 40 * u).padding(.top, 30 * u)
+            QDotRule().padding(.horizontal, 40 * u).padding(.top, 26 * u)
+            HStack(spacing: 18 * u) {
+                HStack(spacing: 8 * u) {
+                    Text("↩").font(q.mono(17 * u))
+                    Text(r.action).font(q.ui(17 * u, weight: .semibold))
+                }
+                .padding(.horizontal, 8 * u).padding(.vertical, 2 * u)
+                .background(Color(hex: q.card))
+                .padding(.horizontal, 14 * u).frame(minHeight: 52 * u)
+                .background(QDotScreen(size: .l))
+                .overlay(Rectangle().strokeBorder(q.inkColor, lineWidth: 1.5))
+                HStack(spacing: 8 * u) {
+                    Text("⎋").font(q.mono(17 * u))
+                    Text("Cancel").font(q.ui(17 * u))
+                }
+                .padding(.horizontal, 22 * u).frame(minHeight: 52 * u)
+                .overlay(Rectangle().strokeBorder(q.lineColor, lineWidth: 1.5))
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 40 * u).padding(.top, 22 * u).padding(.bottom, 30 * u)
+        }
+        .foregroundStyle(q.inkColor)
+        .frame(width: 820 * u)
+        .background(Color(hex: q.card))
+        .overlay(Rectangle().strokeBorder(q.inkColor, lineWidth: 1.5))
+    }
+
+    private func plainCard(_ r: DeskConfirm.Request) -> some View {
         VStack(alignment: .leading, spacing: metrics.gap * 0.7) {
             DeskHeader(kicker: r.kicker, title: r.question, trailing: r.when, metrics: metrics)
             if !r.detail.isEmpty {
@@ -556,7 +617,19 @@ private struct DeskHintBar: View {
     @AppStorage(ShortcutHints.key) private var showHints = true
 
     var body: some View {
-        if showHints && !hints.isEmpty {
+        if showHints && !hints.isEmpty && q.desk == "broadsheet" {
+            // Press: a printed footer, centred under a rule of dots.
+            VStack(spacing: metrics.caption * 0.6) {
+                QDotRule().padding(.horizontal, metrics.padding)
+                ViewThatFits(in: .horizontal) {
+                    pressRow(size: metrics.caption * 0.78)
+                    pressRow(size: metrics.caption * 0.66)
+                    pressRow(size: metrics.caption * 0.56)
+                }
+                .padding(.horizontal, metrics.padding)
+                .padding(.bottom, metrics.caption * 0.9)
+            }
+        } else if showHints && !hints.isEmpty {
             VStack(spacing: 0) {
                 Rectangle().fill(q.lineColor).frame(height: 1)
                 // Every key must show: a long list at a large size steps down
@@ -574,11 +647,35 @@ private struct DeskHintBar: View {
 }
 
 extension DeskHintBar {
+    fileprivate func pressRow(size: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            Spacer(minLength: 0)
+            ForEach(Array(hints.enumerated()), id: \.element.id) { i, hint in
+                if i > 0 { Text("·").font(q.mono(size)).foregroundStyle(q.lineColor).padding(.horizontal, size * 0.85) }
+                HStack(spacing: size * 0.43) {
+                    Text(hint.key).font(q.mono(size, weight: .medium)).foregroundStyle(q.inkColor)
+                    Text(hint.label).font(q.mono(size)).foregroundStyle(q.mutedColor)
+                }
+                .tracking(size * 0.04)
+                .fixedSize()
+            }
+            Spacer(minLength: 0)
+        }
+        .lineLimit(1)
+    }
+
     fileprivate func row(size: CGFloat, gap: CGFloat) -> some View {
         HStack(spacing: size * gap) {
             ForEach(hints) { hint in
                 HStack(spacing: size * 0.45) {
-                    Text(hint.key).font(q.mono(size, weight: .medium)).foregroundStyle(q.accentColor)
+                    if q.desk == "columns" {
+                        // Stipple: each key in a hairline box.
+                        Text(hint.key).font(q.ui(size, weight: .semibold)).foregroundStyle(q.inkColor)
+                            .padding(.horizontal, size * 0.43).padding(.vertical, size * 0.07)
+                            .overlay(RoundedRectangle(cornerRadius: size * 0.28).stroke(q.lineColor, lineWidth: 1))
+                    } else {
+                        Text(hint.key).font(q.mono(size, weight: .medium)).foregroundStyle(q.accentColor)
+                    }
                     Text(q.caps(hint.label)).font(q.label(size * 0.9)).tracking(q.isMarathon ? 1.2 : 0)
                         .foregroundStyle(q.mutedColor)
                 }

@@ -84,6 +84,7 @@ swift_files = [
     ('JournalScreen',  'Design/JournalScreen.swift',   'Design'),
     ('ReaderScreen',   'Design/ReaderScreen.swift',    'Design'),
     ('QuireStipple',   'Design/QuireStipple.swift',    'Design'),
+    ('DeskLooks',      'Design/DeskLooks.swift',       'Design'),
     ('ComposerScreen', 'Design/ComposerScreen.swift',  'Design'),
     ('RetimeSheet',    'Design/RetimeSheet.swift',     'Design'),
     ('LookBackScreen', 'Design/LookBackScreen.swift',  'Design'),

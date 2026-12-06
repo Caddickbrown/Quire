@@ -64,7 +64,7 @@ private struct TodaySmall: View {
                 WKicker(day.shortDate)
             }
             Text("Today").font(q.display(30)).lineLimit(1).padding(.top, 10)
-            Rectangle().fill(q.accentColor).frame(width: 28, height: q.ruleH)
+            WTitleRule(width: 28)
                 .padding(.top, 6).widgetAccentable()
             Spacer(minLength: 6)
             Group {
@@ -230,14 +230,14 @@ private struct TodayLarge: View {
             HStack {
                 HStack(spacing: 7) {
                     WidgetMark(color: q.inkColor, size: 14)
-                    Text("Quire").font(q.writing(17, italic: true))
+                    Text("Quire").font(q.wordmark(17))
                 }
                 Spacer()
                 Text(day.shortDate).font(q.mono(11)).foregroundStyle(q.mutedColor)
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text("Today").font(q.display(34)).lineLimit(1)
-                Rectangle().fill(q.accentColor).frame(width: 40, height: q.ruleH).widgetAccentable()
+                WTitleRule(width: 40).widgetAccentable()
             }
             summary
             Link(destination: Links.write) {

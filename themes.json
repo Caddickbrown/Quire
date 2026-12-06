@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "Quire's looks, one source for every shell. Colours are the Linux app's style.css tokens; the terminal reads page/ink/muted/faint/line/card/accent. Marathon's colours are the Linux CSS tokens; `signal`, `on_signal` and `flag` are optional extras (a fill colour, the text on it, a warning colour) that only that family uses. Press and Stipple add optional fields other themes leave out: `display_font` (headings), Press's paper (`texture`, `texture_opacity`) and dot screen (`dot_pitch`, `dot_angle`, dot diameters `dot_s`/`dot_m`/`dot_l` in pt, `ink_photos`), and Stipple's dithered picture band (`band`, `band_ink`, `dither`, `dither_dot`, `band_h` as a share of the column width, `band_fade`, `motion`). Add a theme here and it reaches the Linux app, the terminal and the Swift shell together.",
+  "note": "Quire's looks, one source for every shell. Colours are the Linux app's style.css tokens; the terminal reads page/ink/muted/faint/line/card/accent. Marathon's colours are the Linux CSS tokens; `signal`, `on_signal` and `flag` are optional extras (a fill colour, the text on it, a warning colour) that only that family uses. Press and Stipple add optional fields other themes leave out: `display_font` (headings), Press's paper (`texture`, `texture_opacity`) and dot screen (`dot_pitch`, `dot_angle`, dot diameters `dot_s`/`dot_m`/`dot_l` in pt, `ink_photos`), and Stipple's dithered picture band (`band`, `band_ink`, `dither`, `dither_dot`, `band_h` as a share of the column width, `band_fade`, `motion`), and `desk`, the monitor's layout (`broadsheet` for Press, `columns` for Stipple; without it the monitor keeps its usual desk). Add a theme here and it reaches the Linux app, the terminal and the Swift shell together.",
   "themes": [
     {
       "id": "almanac", "name": "Almanac", "dark": false, "writing_font": "Newsreader",
@@ -60,7 +60,7 @@
       "accent": "#B5321A", "accent_soft": "#EFD9CB", "accent_ink": "#93280F", "on_accent": "#F8F3E6",
       "head_weight": 700, "rule_h": 2,
       "texture": "fibre", "texture_opacity": 0.09, "dot_pitch": 6, "dot_angle": 45,
-      "dot_s": 1.1, "dot_m": 1.8, "dot_l": 2.8, "ink_photos": "halftone"
+      "dot_s": 1.1, "dot_m": 1.8, "dot_l": 2.8, "ink_photos": "halftone", "desk": "broadsheet"
     },
     {
       "id": "press-night", "name": "Press Night", "dark": true, "writing_font": "Newsreader", "display_font": "Zilla Slab",
@@ -69,7 +69,7 @@
       "accent": "#E8743B", "accent_soft": "#3A2418", "accent_ink": "#F29A68", "on_accent": "#14120F",
       "head_weight": 600, "rule_h": 2,
       "texture": "fibre", "texture_opacity": 0.07, "dot_pitch": 6, "dot_angle": 45,
-      "dot_s": 1.1, "dot_m": 1.8, "dot_l": 2.8, "ink_photos": "halftone"
+      "dot_s": 1.1, "dot_m": 1.8, "dot_l": 2.8, "ink_photos": "halftone", "desk": "broadsheet"
     },
     {
       "id": "stipple", "name": "Stipple", "dark": false, "writing_font": "Inter", "display_font": "Inter",
@@ -78,7 +78,7 @@
       "accent": "#2E3D3E", "accent_soft": "#E1DED8", "accent_ink": "#1E2829", "on_accent": "#ECE8E2",
       "head_weight": 500, "rule_h": 1,
       "band": "#ECE8E2", "band_ink": "#2A3637", "dither": "bayer8", "dither_dot": 2,
-      "band_h": 0.56, "band_fade": 0.3, "motion": "drift"
+      "band_h": 0.56, "band_fade": 0.3, "motion": "drift", "desk": "columns"
     },
     {
       "id": "stipple-night", "name": "Stipple Night", "dark": true, "writing_font": "Inter", "display_font": "Inter",
@@ -87,7 +87,7 @@
       "accent": "#E6E3DC", "accent_soft": "#253131", "accent_ink": "#E6E3DC", "on_accent": "#1C2728",
       "head_weight": 500, "rule_h": 1,
       "band": "#212D2E", "band_ink": "#E6E3DC", "dither": "bayer8", "dither_dot": 2,
-      "band_h": 0.56, "band_fade": 0.3, "motion": "drift"
+      "band_h": 0.56, "band_fade": 0.3, "motion": "drift", "desk": "columns"
     }
   ]
 }

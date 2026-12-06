@@ -437,9 +437,10 @@ struct CommandMenuPanel: View {
             }
         }
         .frame(maxWidth: 600 * z)
-        .background(q.pageColor)
-        .overlay(Rectangle().strokeBorder(q.lineColor, lineWidth: 1))
-        .shadow(color: .black.opacity(0.16), radius: 18 * z, y: 6 * z)
+        .background(q.isStipple ? Color(hex: q.card) : q.pageColor)
+        .clipShape(RoundedRectangle(cornerRadius: q.isStipple ? 10 * z : 0))
+        .overlay(RoundedRectangle(cornerRadius: q.isStipple ? 10 * z : 0).strokeBorder(q.lineColor, lineWidth: 1))
+        .shadow(color: .black.opacity(q.isStipple ? 0.10 : 0.16), radius: 18 * z, y: 6 * z)
     }
 
     private var field: some View {
@@ -487,11 +488,15 @@ struct CommandMenuPanel: View {
         return ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(menu.sections) { section in
+                    ForEach(Array(menu.sections.enumerated()), id: \.element.id) { index, section in
                         if let title = section.title {
-                            Text(q.caps(title)).font(q.label(11 * z)).foregroundStyle(q.mutedColor).lineLimit(1)
+                            // Stipple: sentence case, a hairline between sections.
+                            Text(q.isStipple ? title : q.caps(title)).font(q.label((q.isStipple ? 13 : 11) * z)).foregroundStyle(q.mutedColor).lineLimit(1)
                                 .padding(.horizontal, 18 * z).padding(.bottom, 4 * z)
-                                .frame(height: 30 * z, alignment: .bottomLeading)
+                                .frame(maxWidth: .infinity, minHeight: 30 * z, alignment: .bottomLeading)
+                                .overlay(alignment: .top) {
+                                    if q.isStipple && index > 0 { Rectangle().fill(q.lineColor).frame(height: 1) }
+                                }
                                 .accessibilityAddTraits(.isHeader)
                         }
                         ForEach(section.rows) { row in
@@ -536,10 +541,19 @@ private struct CommandMenuRow: View {
 
     var body: some View {
         HStack(spacing: 12 * z) {
-            Image(systemName: row.symbol).font(.system(size: 16 * z, weight: .light))
-                .foregroundStyle(row.destructive ? .red : lit ? q.accentColor : q.mutedColor).frame(width: 22 * z)
+            if q.isStipple {
+                // Stipple marks rows with a dot: filled on the lit one.
+                Circle().fill(lit ? (row.destructive ? Color.red : q.inkColor) : Color.clear)
+                    .overlay(Circle().strokeBorder(lit ? Color.clear : q.lineColor, lineWidth: 1))
+                    .frame(width: 8 * z, height: 8 * z).frame(width: 22 * z)
+                    .accessibilityHidden(true)
+            } else {
+                Image(systemName: row.symbol).font(.system(size: 16 * z, weight: .light))
+                    .foregroundStyle(row.destructive ? .red : lit ? q.accentColor : q.mutedColor).frame(width: 22 * z)
+            }
             VStack(alignment: .leading, spacing: 1 * z) {
-                Text(row.title).font(q.writing(19 * z)).foregroundStyle(ink).lineLimit(1)
+                Text(row.title).font(q.isStipple ? q.ui(18 * z, weight: lit ? .medium : .regular) : q.writing(19 * z))
+                    .foregroundStyle(ink).lineLimit(1)
                 if let detail = row.detail {
                     Text(detail).font(q.ui(12 * z)).foregroundStyle(q.mutedColor).lineLimit(1)
                 }
@@ -558,11 +572,29 @@ private struct CommandMenuRow: View {
         }
         .padding(.horizontal, 18 * z)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background(lit ? q.accentSoftColor : Color.clear)
-        .overlay(alignment: .leading) { if lit { Rectangle().fill(q.accentColor).frame(width: max(3, 3 * z)) } }
+        .modifier(CommandRowLit(lit: lit, z: z))
         .accessibilityElement(children: .combine)
         .accessibilityValue(row.state ?? "")
         .accessibilityAddTraits(lit ? .isSelected : [])
+    }
+}
+
+/// The lit row: Press's dot screen, Stipple's flat soft fill, the accent_soft and
+/// accent edge elsewhere.
+private struct CommandRowLit: ViewModifier {
+    @Environment(\.quire) private var q
+    let lit: Bool
+    let z: CGFloat
+    func body(content: Content) -> some View {
+        if q.isPress {
+            content.qSelectedRow(lit)
+        } else if q.isStipple {
+            content.background(lit ? q.accentSoftColor : Color.clear)
+        } else {
+            content
+                .background(lit ? q.accentSoftColor : Color.clear)
+                .overlay(alignment: .leading) { if lit { Rectangle().fill(q.accentColor).frame(width: max(3, 3 * z)) } }
+        }
     }
 }
 
