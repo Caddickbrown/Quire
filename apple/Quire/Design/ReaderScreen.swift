@@ -130,7 +130,7 @@ struct ReaderScreen: View {
                 } else {
                     action("tray.and.arrow.up", "Return to Inbox", color: q.mutedColor) { unfile() }
                 }
-                action("trash", "Delete", color: .red) { askDelete() }
+                action("trash", "Delete", color: q.isPress || q.isStipple ? q.inkColor : .red) { askDelete() }
                 action("pencil", "Edit", color: q.inkColor, bold: true) { onEdit(current) }
                 CommandMenuButton()
             }

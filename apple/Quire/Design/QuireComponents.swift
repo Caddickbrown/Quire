@@ -763,7 +763,7 @@ struct QDayHeading: View {
                 .font(q.ui(12, weight: isToday ? .medium : .regular))
                 .foregroundStyle(isToday ? q.inkColor : q.mutedColor)
         } else {
-            Text(QDate.fullDay(date).uppercased()).tracking(1.4)
+            Text((q.isPress ? QDate.weekdayDay(date) : QDate.fullDay(date)).uppercased()).tracking(1.4)
                 .font(q.label(q.isPress ? 12 : 11, weight: q.isPress ? .semibold : .regular)).foregroundStyle(q.mutedColor)
         }
     }

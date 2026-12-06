@@ -169,6 +169,7 @@ struct DeskBroadsheet: View {
         .padding(.top, 40 * u)
         .padding(.horizontal, (browsing ? 160 : 260) * u)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .environment(\.accent, q.accentColor)
     }
 
     /// The mark and "Quire", the date, and where you are.
@@ -461,6 +462,8 @@ struct DeskColumns: View {
         }
         .font(q.ui(17 * u))
         .foregroundStyle(q.inkColor)
+        // Tags in the body take the theme's accent, not the old shell's.
+        .environment(\.accent, q.accentColor)
     }
 
     // MARK: The tree

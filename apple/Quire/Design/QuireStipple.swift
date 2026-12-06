@@ -60,7 +60,7 @@ struct QDetailsRow: View {
 
     private var divider: some View {
         Rectangle().fill(q.lineColor).frame(width: 1, height: 14)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 7)
             .alignmentGuide(.firstTextBaseline) { d in d[.bottom] - 3 }
             .accessibilityHidden(true)
     }
@@ -72,6 +72,7 @@ struct QDetailsRow: View {
                 .underline(tappable, pattern: .dot, color: q.lineColor)
         }
         .lineLimit(1)
+        .fixedSize()
         .frame(minHeight: 32)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)

@@ -146,7 +146,7 @@ struct LookBackScreen: View {
                                         .font(q.isStipple ? q.ui(13) : q.writing(20))
                                         .foregroundStyle(q.isStipple ? q.mutedColor : q.inkColor)
                                         .multilineTextAlignment(.leading)
-                                    if !dated.item.qExcerpt.isEmpty {
+                                    if !dated.item.qExcerpt.isEmpty && !q.isStipple {
                                         Text(dated.item.qExcerpt).font(q.writing(16, italic: true))
                                             .foregroundStyle(q.mutedColor).lineLimit(2).multilineTextAlignment(.leading)
                                     }

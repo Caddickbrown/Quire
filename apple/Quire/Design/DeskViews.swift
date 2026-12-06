@@ -58,7 +58,9 @@ struct ExternalDisplayRoot: View {
 
     @ViewBuilder private var desk: some View {
         // The phone's theme unless the monitor was given its own.
-        let id = monitorTheme == ExternalTheme.followPhone ? themeID : monitorTheme
+        // `QUIRE_THEME` forces the phone's look for screenshots, here as on the phone.
+        let phone = ProcessInfo.processInfo.environment["QUIRE_THEME"] ?? themeID
+        let id = monitorTheme == ExternalTheme.followPhone ? phone : monitorTheme
         let q = QuireTheme.resolve(id, scheme: model.colorScheme)
         GeometryReader { geo in
             let metrics = ExternalDisplayMetrics(size: geo.size, scale: (ExternalTextSize(rawValue: textSizeRaw) ?? .regular).scale)
