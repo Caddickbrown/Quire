@@ -2743,9 +2743,9 @@ final class JournalStore: ObservableObject {
         return before + lead + md + trail + after
     }
 
-    func saveAsset(_ data: Data, ext: String) -> String? {
+    func saveAsset(_ data: Data, ext: String, name: String? = nil) -> String? {
         guard let dir = newAssetsDirURL,
-              let stored = Self.storeAsset(data, ext: ext, into: dir,
+              let stored = Self.storeAsset(data, ext: ext, name: name, into: dir,
                                            dataSaver: UserDefaults.standard.bool(forKey: "dataSaver")) else { return nil }
         let rel = assetRelativePath(stored.url)
         if stored.saved > 0 { recordCompression(key: Self.ledgerKey(assetRelPath: rel), saved: stored.saved) }
@@ -2757,11 +2757,20 @@ final class JournalStore: ObservableObject {
     /// Write attached data into `dir` under a fresh name, as a JPEG when it
     /// arrived as HEIC and downsampled when Data Saver is on. Callable off the
     /// main actor; the caller records `saved` in the ledger. Nil on failure.
-    nonisolated static func storeAsset(_ data: Data, ext: String, into dir: URL, dataSaver: Bool) -> (url: URL, id: String, saved: Int)? {
+    /// An ink-only image (`InkImage`) is kept byte for byte, whatever Data
+    /// Saver says: re-encoding would strip its mark. It is named
+    /// `<id>.ink.<ext>` too, so the mark survives in the name as well; `name`
+    /// is where it came from, for one marked only by its name.
+    nonisolated static func storeAsset(_ data: Data, ext: String, name: String? = nil, into dir: URL, dataSaver: Bool) -> (url: URL, id: String, saved: Int)? {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let id = UUID().uuidString
         var lower = ext.lowercased()
         var out = data
+        if InkImage.isInkOnly(data: data, name: name) {
+            let url = dir.appendingPathComponent("\(id).ink.\(lower)")
+            guard (try? data.write(to: url, options: .atomic)) != nil else { return nil }
+            return (url, id, 0)
+        }
         // An iPhone photo arrives as HEIC, which Wander on Linux and Android
         // can't show: it is stored as a JPEG instead (Data Saver's size applies
         // in the same pass, so it isn't encoded twice).
@@ -3082,6 +3091,8 @@ final class JournalStore: ObservableObject {
         guard let data = try? Data(contentsOf: url) else { return .failed }
         // An animated PNG or a multi-page TIFF would come out as one frame.
         if ImageDownsampler.isMultiFrame(data) { return .noGain }
+        // An ink-only image would lose its mark.
+        if InkImage.isInkOnly(data: data, name: url.lastPathComponent) { return .noGain }
         guard let shrunk = ImageDownsampler.downsample(data) else { return .failed }
         guard shrunk.count < data.count else { return .noGain }
         let tmp = url.deletingLastPathComponent().appendingPathComponent("._tmp_\(UUID().uuidString).\(url.pathExtension)")

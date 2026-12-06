@@ -394,7 +394,7 @@ private struct ReaderImage: View {
     let path: String
     let caption: String
 
-    private enum Loaded { case waiting, image(Image), missing }
+    private enum Loaded { case waiting, image(Image), animated(AnimatedFrames), missing }
     @State private var loaded = Loaded.waiting
 
     /// The screen's longer side, in pixels: enough for either way up.
@@ -407,8 +407,16 @@ private struct ReaderImage: View {
         Group {
             switch loaded {
             case .image(let image):
+                // An ink-only image is a template: it takes the page's ink.
                 image.resizable().scaledToFit().frame(maxWidth: .infinity)
+                    .foregroundStyle(q.inkColor)
                     .accessibilityLabel(caption.isEmpty ? "Attached photo" : caption)
+            case .animated(let frames):
+                AnimatedFramesView(frames: frames,
+                                   label: caption.isEmpty ? "Attached animation" : caption,
+                                   ink: MediaTraits.of(url).ink, tint: q.inkColor,
+                                   buttonFont: q.ui(14, weight: .semibold))
+                    .frame(maxWidth: .infinity)
             case .missing:
                 Text(path).font(q.mono(12)).foregroundStyle(q.mutedColor)
             case .waiting:
@@ -420,9 +428,16 @@ private struct ReaderImage: View {
         .task(id: url) {
             let side = side
             if let hit = RowThumbnail.cached(url, side: side) { loaded = .image(hit); return }
-            let image = await Task.detached(priority: .userInitiated) { RowThumbnail.load(url, side: side) }.value
+            // A GIF that moves is played (decoded to the screen's size, or
+            // smaller if long); anything else is a still, as before.
+            let decoded: Loaded = await Task.detached(priority: .userInitiated) {
+                if MediaTraits.of(url).animated, let frames = AnimatedImage.decode(url: url, maxPixel: side) {
+                    return .animated(frames)
+                }
+                return RowThumbnail.load(url, side: side).map(Loaded.image) ?? .missing
+            }.value
             guard !Task.isCancelled else { return }
-            loaded = image.map(Loaded.image) ?? .missing
+            loaded = decoded
         }
     }
 }

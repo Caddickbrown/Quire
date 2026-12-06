@@ -382,8 +382,16 @@ struct MediaBody: View {
         case .audio:
             if let url { AudioPlayerView(url: url, scale: mediaScale) } else { missing(path) }
         case .image:
-            if let image = inlineImage(url) {
+            if let url, thumbnailSide == nil, MediaTraits.of(url).animated {
+                // Played, not just its first frame (no larger than the page needs).
+                AnimatedImageView(url: url, maxPixel: Int(maxImageHeight * 3),
+                                  label: "Animated image", tint: textColor)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .frame(maxHeight: maxImageHeight)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+            } else if let image = inlineImage(url) {
                 image.resizable().scaledToFit()
+                    .foregroundStyle(textColor)   // the ink of an ink-only image
                     .frame(maxWidth: .infinity, alignment: .center)
                     .frame(maxHeight: maxImageHeight)
                     .clipShape(RoundedRectangle(cornerRadius: 10))
@@ -410,9 +418,9 @@ struct MediaBody: View {
     private func loadImage(_ url: URL?) -> Image? {
         guard let url else { return nil }
         #if os(macOS)
-        return NSImage(contentsOf: url).map { Image(nsImage: $0) }
+        return NSImage(contentsOf: url).map { RowThumbnail.inked(Image(nsImage: $0), url) }
         #else
-        return UIImage(contentsOfFile: url.path).map { Image(uiImage: $0) }
+        return UIImage(contentsOfFile: url.path).map { RowThumbnail.inked(Image(uiImage: $0), url) }
         #endif
     }
 }
@@ -493,7 +501,13 @@ enum RowThumbnail {
         guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
               let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary)
         else { return nil }
-        return platformImage(cg)
+        return inked(platformImage(cg), url)
+    }
+
+    /// An ink-only image (`InkImage`) drawn as a template, in whatever ink
+    /// colour the view around it uses, so it follows light and dark.
+    static func inked(_ image: Image, _ url: URL) -> Image {
+        MediaTraits.of(url).ink ? image.renderingMode(.template) : image
     }
 
     private static func posterFrame(_ url: URL, side: Int) async -> Image? {

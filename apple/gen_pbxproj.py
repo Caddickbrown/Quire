@@ -51,6 +51,7 @@ swift_files = [
     ('Entry',           'Models/Entry.swift',           'Models'),
     ('JournalParser',   'Models/JournalParser.swift',   'Models'),
     ('Media',           'Models/Media.swift',           'Models'),
+    ('AnimatedImage',   'Models/AnimatedImage.swift',   'Models'),
     ('SearchQuery',     'Models/SearchQuery.swift',     'Models'),
     ('ListContinuation','Models/ListContinuation.swift','Models'),
     ('QuireCommands',   'Models/QuireCommands.swift',   'Models'),
@@ -112,6 +113,7 @@ swift_files = [
     ('TagField',        'Views/TagField.swift',         'Views'),
     ('CalendarView',    'Views/CalendarView.swift',     'Views'),
     ('MediaPreview',    'Views/MediaPreview.swift',      'Views'),
+    ('AnimatedImageView','Views/AnimatedImageView.swift','Views'),
     ('AssetsView',      'Views/AssetsView.swift',       'Views'),
     ('ExternalDisplay',  'Views/ExternalDisplayView.swift', 'Views'),
     ('ExternalSettings', 'Views/ExternalSettings.swift', 'Views'),
@@ -153,6 +155,7 @@ share_swift_files = [
 test_swift_files = [
     ('TQuireTests', 'Tests/QuireTests.swift'),
     ('TStoreTests', 'Tests/JournalStoreTests.swift'),
+    ('TAnimatedImageTests', 'Tests/AnimatedImageTests.swift'),
 ]
 # Model files compiled into the test bundle alongside the app.
 #
@@ -160,7 +163,7 @@ test_swift_files = [
 # it with the native Vault, adapter and generated bindings, and link the same
 # Rust XCFramework as the app. `init(testingBase:)` supplies a temporary folder. Keep this list closed over its own
 # dependencies; a view type leaking in is the signal it belongs in Models.
-test_shared_models = ['Entry', 'JournalParser', 'Media', 'SearchQuery', 'ListContinuation', 'QuireCommands', 'QuireMacros', 'KitCommandPalette', 'KitTabReselect',
+test_shared_models = ['Entry', 'JournalParser', 'Media', 'AnimatedImage', 'SearchQuery', 'ListContinuation', 'QuireCommands', 'QuireMacros', 'KitCommandPalette', 'KitTabReselect',
                       'EscapeChord', 'OnThisDayYears',
                       'JournalStore', 'CoreJournal', 'AppleVault', 'QuireCore', 'QuireShared', 'Reminders', 'SpotlightIndexer',
                       'Transcription', 'YearReview']
@@ -170,6 +173,7 @@ test_shared_models = ['Entry', 'JournalParser', 'Media', 'SearchQuery', 'ListCon
 # QuireUITests scheme runs them: `make uitest`.
 uitest_swift_files = [
     ('UEditorUITests', 'UITests/EditorUITests.swift'),
+    ('UMediaUITests', 'UITests/MediaUITests.swift'),
 ]
 
 # Allocate ids

@@ -20,6 +20,14 @@ are recorded here. The format follows [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+### Added
+- **Apple**: animated GIFs (and animated PNGs) play in entries: the reader, the Mac's entry view and stream, and the monitor. Frames are decoded no larger than the page shows them, and a long or large GIF smaller still. With Reduce Motion on, a GIF shows its first frame with a Play button; one that plays a set number of times rests on its last frame with Play to run it again.
+- **Apple**: "ink only" images (two-colour looks exported by BestShot: ink on transparent paper, marked by a PNG `tEXt` chunk `quire-ink`, a GIF comment `quire-ink=1` or a name ending `.ink.png` / `.ink.gif`) are drawn in the theme's ink, so they change with light and dark, stills and GIFs alike. They are stored byte for byte (named `….ink.png` / `….ink.gif`) and never recompressed.
+
+### Fixed
+- **Apple**: pasting a GIF keeps the GIF. The paste now takes the type the copying app offered, GIF first, where asking for PNG or JPEG first could get the clipboard's one-frame conversion. Dropped and shared-in images prefer a GIF the same way.
+- **Core**: Data Saver never recompresses an ink-only image (it would lose its mark).
+
 ## [1.0.1] — 2026-11-20
 
 Releases move to [Caddickbrown/quire-release](https://github.com/Caddickbrown/quire-release), a public repository with only the releases and the installer. Update to this one as usual (`quire update`, or Settings › About › Updates in the desktop app); from here on every update comes from the new repository. The new install line is `curl -fsSL https://raw.githubusercontent.com/Caddickbrown/quire-release/main/install.sh | bash`.

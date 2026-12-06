@@ -303,7 +303,7 @@ extension JournalStore {
                 var stored: URL?
                 if MediaKind(path: m.url.lastPathComponent) == .image {
                     if let data = try? Data(contentsOf: m.url),
-                       let image = storeAsset(data, ext: m.url.pathExtension.lowercased(), into: assetsDir, dataSaver: dataSaver) {
+                       let image = storeAsset(data, ext: m.url.pathExtension.lowercased(), name: m.url.lastPathComponent, into: assetsDir, dataSaver: dataSaver) {
                         stored = image.url
                         if image.saved > 0 {
                             // By its ledger key (the path under assets/), as the store records it.

@@ -53,7 +53,7 @@ enum Attach {
         if let type, !type.conforms(to: .image), isMedia(type) { return store.importAsset(from: url) }
         guard let data = try? Data(contentsOf: url) else { return nil }
         let ext = url.pathExtension.isEmpty ? "png" : url.pathExtension
-        return store.saveAsset(data, ext: ext)
+        return store.saveAsset(data, ext: ext, name: url.lastPathComponent)
     }
 
     static func pasted(_ media: PastedMedia, into store: JournalStore) -> String? {
@@ -94,7 +94,8 @@ enum Attach {
                         if let rel = file(url, into: store) { link(rel) }
                     }
                 }
-            } else if let id = provider.registeredTypeIdentifiers.first(where: { UTType($0).map(isMedia) ?? false }),
+            } else if let id = provider.registeredTypeIdentifiers.first(where: { UTType($0)?.conforms(to: .gif) ?? false })
+                        ?? provider.registeredTypeIdentifiers.first(where: { UTType($0).map(isMedia) ?? false }),
                       let type = UTType(id) {
                 handled = true
                 if type.conforms(to: .movie) {
@@ -114,7 +115,10 @@ enum Attach {
                     provider.loadDataRepresentation(forTypeIdentifier: id) { data, _ in
                         guard let data else { return }
                         let ext = type.preferredFilenameExtension ?? "dat"
-                        Task { @MainActor in if let rel = store.saveAsset(data, ext: ext) { link(rel) } }
+                        let name = provider.suggestedName.map {
+                            ($0 as NSString).pathExtension.lowercased() == ext.lowercased() ? $0 : "\($0).\(ext)"
+                        }
+                        Task { @MainActor in if let rel = store.saveAsset(data, ext: ext, name: name) { link(rel) } }
                     }
                 }
             }
@@ -146,7 +150,14 @@ enum Attach {
         let pb = UIPasteboard.general
         // Text copied from a rich editor can carry a picture of itself.
         guard pb.hasImages, !pb.hasStrings else { return nil }
-        for type in [UTType.heic, .jpeg, .png, .gif] {
+        // The type the copying app declared, GIF first: asked for PNG or JPEG
+        // the clipboard converts, and a GIF would come back as its first
+        // frame. The GIF's own bytes are kept, never a re-drawn UIImage.
+        if let type = PastedImageType.best(of: pb.types),
+           let data = pb.data(forPasteboardType: type.identifier) {
+            return .data(data, ext: type.preferredFilenameExtension ?? "png")
+        }
+        for type in [UTType.gif, .heic, .jpeg, .png] {
             if let data = pb.data(forPasteboardType: type.identifier) {
                 return .data(data, ext: type.preferredFilenameExtension ?? "png")
             }

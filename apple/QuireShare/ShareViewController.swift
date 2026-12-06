@@ -292,23 +292,31 @@ enum ShareCapture {
     /// a Data buffer — an extension has a tight memory budget and a shared
     /// video can be gigabytes.
     private static func loadMedia(_ provider: NSItemProvider) async -> (rel: String, file: URL)? {
-        let typeID = provider.registeredTypeIdentifiers
-            .compactMap { UTType($0) }
-            .first { $0.conforms(to: .image) || $0.conforms(to: .movie) || $0.conforms(to: .audio) }
+        let types = provider.registeredTypeIdentifiers.compactMap { UTType($0) }
+        // A GIF first, when the sender offers one beside a still: it is the
+        // only one that keeps the animation.
+        let typeID = types.first { $0.conforms(to: .gif) }
+            ?? types.first { $0.conforms(to: .image) || $0.conforms(to: .movie) || $0.conforms(to: .audio) }
         guard let type = typeID else { return nil }
         let ext = (type.preferredFilenameExtension ?? "dat").lowercased()
         guard let dir = pendingDir?.appendingPathComponent("assets", isDirectory: true) else { return nil }
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let name = "\(UUID().uuidString).\(ext)"
-        let dest = dir.appendingPathComponent(name)
-        let copied: Bool = await withCheckedContinuation { cont in
+        let id = UUID().uuidString
+        let copied: URL? = await withCheckedContinuation { cont in
             provider.loadFileRepresentation(forTypeIdentifier: type.identifier) { url, _ in
                 // The provider's file dies when this closure returns; copy now.
-                guard let url else { cont.resume(returning: false); return }
-                cont.resume(returning: (try? FileManager.default.copyItem(at: url, to: dest)) != nil)
+                guard let url else { cont.resume(returning: nil); return }
+                // An ink-only image named `….ink.png` / `….ink.gif` keeps the
+                // `.ink` in its name (the app also reads the mark in the file).
+                let named = [url.lastPathComponent, provider.suggestedName ?? ""].contains {
+                    let lower = $0.lowercased()
+                    return lower.hasSuffix(".ink.png") || lower.hasSuffix(".ink.gif") || lower.hasSuffix(".ink")
+                }
+                let dest = dir.appendingPathComponent(named ? "\(id).ink.\(ext)" : "\(id).\(ext)")
+                cont.resume(returning: (try? FileManager.default.copyItem(at: url, to: dest)) != nil ? dest : nil)
             }
         }
-        return copied ? ("assets/\(name)", dest) : nil
+        return copied.map { ("assets/\($0.lastPathComponent)", $0) }
     }
 
     // MARK: App Group handoff
