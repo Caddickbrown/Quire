@@ -951,3 +951,257 @@ button.card:disabled:hover .title { color: inherit; }
 /* Titles wrap without scrolling sideways; Enter still moves to the body. */
 textarea.title-input { display: block; min-height: 1.15em; resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; box-sizing: border-box; }
 .report-list { max-height: 40vh; overflow-y: auto; }
+
+/* =====================================================================
+   Press and Press Night: paper you can see, one ink, every tint a dot
+   screen (a 6px cell, a dot at each corner and the centre: a 45° screen).
+   Zilla Slab for headings, Plex Sans for the apparatus, Newsreader for the
+   writing. The spot colour (the accent) marks only the new-entry +, stars
+   and the red plate of a two-ink picture; tags, links and selection are ink.
+   Tokens mirror themes.json (dot_s 1.1 / dot_m 1.8 / dot_l 2.8 are the
+   diameters below; texture "fibre" at texture_opacity .09 / .07).
+   ===================================================================== */
+@font-face { font-family: "Zilla Slab"; src: url(fonts/zilla-slab-latin-500-normal.woff2) format("woff2"); font-weight: 500; font-style: normal; }
+@font-face { font-family: "Zilla Slab"; src: url(fonts/zilla-slab-latin-600-normal.woff2) format("woff2"); font-weight: 600; font-style: normal; }
+@font-face { font-family: "Zilla Slab"; src: url(fonts/zilla-slab-latin-700-normal.woff2) format("woff2"); font-weight: 700 800; font-style: normal; }
+@font-face { font-family: "Zilla Slab"; src: url(fonts/zilla-slab-latin-500-italic.woff2) format("woff2"); font-weight: 500; font-style: italic; }
+@font-face { font-family: "Zilla Slab"; src: url(fonts/zilla-slab-latin-600-italic.woff2) format("woff2"); font-weight: 600 700; font-style: italic; }
+@font-face { font-family: "Inter"; src: url(fonts/inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; font-style: normal; }
+@font-face { font-family: "Inter"; src: url(fonts/inter-latin-wght-italic.woff2) format("woff2"); font-weight: 100 900; font-style: italic; }
+
+[data-theme="press"] {
+  --page: #F2EBDA; --ground: #EDE5D2; --chrome: #E8DFCA; --card: #F8F3E6;
+  --ink: #1C1915; --muted: #5B5448; --faint: #6A6256; --line: #CFC4AE; --line2: #E2D9C5;
+  --accent: #B5321A; --accent-soft: #EFD9CB; --accent-ink: #93280F; --on-accent: #F8F3E6;
+  --head-weight: 700; --head-track: -0.01em; --rule-h: 2px; --heat0: #E2D9C5;
+  --shadow: none; --tex: .09; --blend: multiply;
+}
+[data-theme="press-night"] {
+  --page: #14120F; --ground: #181511; --chrome: #1D1A15; --card: #211D18;
+  --ink: #EFE4CC; --muted: #B3A78F; --faint: #9E937D; --line: #3D362C; --line2: #2B261F;
+  --accent: #E8743B; --accent-soft: #3A2418; --accent-ink: #F29A68; --on-accent: #14120F;
+  --head-weight: 600; --head-track: -0.005em; --rule-h: 2px; --heat0: #2B261F;
+  --shadow: none; --tex: .07; --blend: screen; --danger: #E5766D; --on-danger: #14120F;
+}
+[data-theme^="press"] {
+  /* The spot keeps the theme's (or the picked) accent; everything below the root reads --accent as ink. */
+  --spot: var(--accent);
+  --dots-s: radial-gradient(circle, var(--ink) 0.55px, transparent 1px) 0 0 / 6px 6px, radial-gradient(circle, var(--ink) 0.55px, transparent 1px) 3px 3px / 6px 6px;
+  --dots-m: radial-gradient(circle, var(--ink) 0.9px, transparent 1.35px) 0 0 / 6px 6px, radial-gradient(circle, var(--ink) 0.9px, transparent 1.35px) 3px 3px / 6px 6px;
+  --dots-l: radial-gradient(circle, var(--ink) 1.4px, transparent 1.85px) 0 0 / 6px 6px, radial-gradient(circle, var(--ink) 1.4px, transparent 1.85px) 3px 3px / 6px 6px;
+  --rule-b: radial-gradient(circle, var(--ink) 0.9px, transparent 1.35px) 0 100% / 6px 6px repeat-x;
+  --rule-t: radial-gradient(circle, var(--ink) 0.9px, transparent 1.35px) 0 0 / 6px 6px repeat-x;
+  --rule-r: radial-gradient(circle, var(--ink) 0.9px, transparent 1.35px) 100% 0 / 6px 6px repeat-y;
+  --edge-l: radial-gradient(circle, var(--ink) 1.4px, transparent 1.85px) 0 0 / 3px 6px repeat-y, radial-gradient(circle, var(--ink) 1.4px, transparent 1.85px) 0 3px / 3px 6px repeat-y;
+  --qbar: radial-gradient(circle, var(--ink) 1.4px, transparent 1.85px) 0 0 / 6px 6px repeat-y, radial-gradient(circle, var(--ink) 1.4px, transparent 1.85px) 3px 3px / 6px 6px repeat-y;
+  --knock: 0 0 1px var(--page), 0 0 2px var(--page), 0 0 2px var(--page), 0 0 3px var(--page), 0 0 4px var(--page);
+}
+[data-theme^="press"] body { --accent: var(--ink); --accent-ink: var(--ink); --on-accent: var(--page); --accent-soft: var(--chrome); }
+[data-theme="press-night"] input.picker { color-scheme: dark; }
+/* The paper: SVG turbulence (grain, and fibre stretched along the sheet), multiplied in, screened at night. */
+[data-theme^="press"] body::after {
+  content: ""; position: fixed; inset: 0; z-index: 90; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='512' height='512'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Cfilter id='f' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006 0.12' numOctaves='2' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3Crect width='100%25' height='100%25' filter='url(%23f)' opacity='0.6'/%3E%3C/svg%3E") 0 0 / 512px 512px;
+  mix-blend-mode: var(--blend); opacity: var(--tex);
+}
+@media print { [data-theme^="press"] body::after { display: none; } }
+
+/* Type. */
+[data-theme^="press"] .home h1, [data-theme^="press"] .sheet h1, [data-theme^="press"] .lookback h1, [data-theme^="press"] .settings nav h1,
+[data-theme^="press"] .lockbox h1, [data-theme^="press"] .title-input, [data-theme^="press"] .day-page .day-entry h2,
+[data-theme^="press"] .library-heading h1, [data-theme^="press"] .tile .v, [data-theme^="press"] .sheet .prose h2,
+[data-theme^="press"] .sheet .prose h3, [data-theme^="press"] .sheet .prose h4, [data-theme^="press"] .stream .item .t,
+[data-theme^="press"] .home .card[data-action="new"] .title {
+  font-family: "Zilla Slab", Georgia, serif; font-weight: var(--head-weight); letter-spacing: var(--head-track);
+}
+[data-theme^="press"] .sheet h1 { font-size: calc(var(--text) * 1.8); line-height: 1.08; }
+[data-theme^="press"] .home h1 { font-size: 64px; line-height: .95; }
+[data-theme^="press"] .group-label, [data-theme^="press"] .eyebrow, [data-theme^="press"] .stream .day { letter-spacing: .13em; color: var(--muted); }
+[data-theme^="press"] .brand, [data-theme^="press"] .brand span { color: var(--ink); }
+[data-theme^="press"] .brand span { font-family: "Zilla Slab", Georgia, serif; font-style: italic; font-weight: 600; font-size: 24px; }
+
+/* Rules in dots. */
+[data-theme^="press"] .topbar { border-bottom: none; background: var(--rule-b), var(--page); }
+[data-theme^="press"] .list-pane { border-right: none; background: var(--rule-r), var(--page); }
+[data-theme^="press"] .settings nav { border-right: none; background: var(--rule-r), var(--page); }
+[data-theme^="press"] .toolbar { background: var(--rule-b), var(--page); padding-bottom: 18px; }
+[data-theme^="press"] .search { border-bottom: none; background: var(--rule-b), transparent; }
+[data-theme^="press"] .card { border-top: none; background: var(--rule-t); padding-top: 22px; }
+[data-theme^="press"] .card + .card { background: none; }
+[data-theme^="press"] .home .card[data-action="new"] { border-bottom: none; background: var(--rule-t), var(--rule-b); padding-bottom: 22px; }
+[data-theme^="press"] .home .card[data-action="new"] .title::after { content: " +"; color: var(--spot); }
+[data-theme^="press"] .stream .item, [data-theme^="press"] .gallery-tools, [data-theme^="press"] .library-heading { border-bottom: none; background: var(--rule-b); padding-bottom: 22px; }
+[data-theme^="press"] .tiles { border-bottom: none; background: var(--rule-b); padding-bottom: 28px; }
+[data-theme^="press"] .settings section { border-bottom: none; background: var(--rule-b); padding-bottom: 30px; }
+[data-theme^="press"] .day-page .day-entry { border-top: none; background: var(--rule-t); }
+[data-theme^="press"] .day-page .day-entry:first-child { background: none; }
+[data-theme^="press"] .sheet .rule { display: none; }
+[data-theme^="press"] .sheet .prose hr { border: none; height: 6px; background: var(--rule-t); }
+[data-theme^="press"] .tile.sep { border-left: none; background: radial-gradient(circle, var(--ink) 0.9px, transparent 1.35px) 0 0 / 6px 6px repeat-y; }
+[data-theme^="press"] .bars { border-bottom: none; background: var(--rule-b); padding-bottom: 6px; }
+[data-theme^="press"] .bars .b i, [data-theme^="press"] .bars .b.hi i { background: var(--dots-m); }
+[data-theme^="press"] .bars .b.hi i { background: var(--dots-l); }
+
+/* Tabs and filters: the current one underlined with a row of dots. */
+[data-theme^="press"] .tab[aria-current="page"] { border-bottom-color: transparent; color: var(--ink); background: radial-gradient(circle, var(--ink) 0.9px, transparent 1.35px) 0 calc(100% - 9px) / 6px 6px repeat-x; }
+[data-theme^="press"] .tab .badge { background: none; color: var(--ink); padding: 0; min-width: 0; }
+[data-theme^="press"] .chip[aria-pressed="true"], [data-theme^="press"] .chip.on, [data-theme^="press"] .seg button[aria-pressed="true"] {
+  text-decoration: none; color: var(--ink); font-weight: 600; background: var(--rule-b); padding-bottom: 5px;
+}
+
+/* The selected row: a dot_s field, a dot_l edge; text stays ink. */
+[data-theme^="press"] .row { padding: 6px 8px 6px 12px; }
+[data-theme^="press"] .row.sel { background: var(--edge-l), var(--dots-s); }
+[data-theme^="press"] .row.sel .t, [data-theme^="press"] .row.sel .meta { color: var(--ink); font-weight: 400; }
+[data-theme^="press"] .row:hover .t, [data-theme^="press"] .stream .item:hover .t, [data-theme^="press"] button.card:hover .title { color: var(--ink); text-decoration: underline dotted; text-underline-offset: 4px; }
+
+/* Quotes: a dot_l bar, the words muted italic. */
+[data-theme^="press"] .sheet .prose blockquote { border-left: none; padding: 2px 0 2px 23px; background: var(--qbar); }
+[data-theme^="press"] .tool-note { border-left: none; padding-left: 18px; background: var(--qbar); }
+
+/* Calendar: today a dot_m disc with its figure knocked out. */
+[data-theme^="press"] .cal-d.today { color: var(--ink); font-weight: 600; border-radius: 50%; background: var(--dots-m); text-shadow: var(--knock); }
+[data-theme^="press"] .cal-d.has::after { background: var(--ink); }
+[data-theme^="press"] .cal-d.on { border-radius: 50%; }
+
+/* Buttons: square, ink-ruled; pressed fills with dot_l, the label on a paper knock-out. */
+[data-theme^="press"] .btn.primary { min-height: 34px; padding: 0 14px; border: 1.5px solid var(--ink); color: var(--ink); }
+[data-theme^="press"] .btn.primary:hover { text-decoration: none; background: var(--dots-s); }
+[data-theme^="press"] .btn:active, [data-theme^="press"] .btn.primary:active, [data-theme^="press"] .icon-btn:active { background: var(--dots-l); color: var(--ink); text-shadow: var(--knock); }
+[data-theme^="press"] .btn:hover, [data-theme^="press"] .icon-btn:hover, [data-theme^="press"] .daylink:hover, [data-theme^="press"] .chip:hover { color: var(--ink); }
+[data-theme^="press"] .btn[data-action="retime"] { color: var(--ink); }
+[data-theme^="press"] .btn.star-on, [data-theme^="press"] .row .meta .star, [data-theme^="press"] .icon-btn[data-action="new"] { color: var(--spot); }
+[data-theme^="press"] .theme-card[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+[data-theme^="press"] *, [data-theme^="press"] *::before { border-radius: 0; }
+[data-theme^="press"] .switch, [data-theme^="press"] .switch::after, [data-theme^="press"] .swatch, [data-theme^="press"] .cal-d.today, [data-theme^="press"] .cal-d.on,
+[data-theme^="press"] .cal-d.has::after, [data-theme^="press"] .cal-d.draft::after { border-radius: 999px; }
+[data-theme^="press"] .tag, [data-theme^="press"] .taglink, [data-theme^="press"] .sheet .tagline { color: var(--ink); text-decoration: underline dotted; text-underline-offset: 4px; }
+.theme-card .pv-press b { font-family: "Zilla Slab", Georgia, serif; }
+
+/* =====================================================================
+   Stipple and Stipple Night: Quire's own layout, dressed quietly. Inter at
+   small sizes, hairlines, a details row with thin dividers, no bright
+   accent. The one flourish: the entry's first picture redrawn as a band of
+   ordered-dither dots (Bayer 8×8) in band_ink, fading into the page, with a
+   dozen dots that drift in steps (still under Reduce Motion).
+   ===================================================================== */
+[data-theme="stipple"] {
+  --page: #ECE8E2; --ground: #E8E4DD; --chrome: #E8E4DE; --card: #F3F0EB;
+  --ink: #1E2829; --muted: #5E625F; --faint: #636763; --line: #D3CFC8; --line2: #E1DED8;
+  --accent: #2E3D3E; --accent-soft: #E1DED8; --accent-ink: #1E2829; --on-accent: #ECE8E2;
+  --head-weight: 500; --head-track: -0.012em; --rule-h: 1px; --heat0: #E1DED8;
+  --shadow: none; --band: #ECE8E2; --band-ink: #2A3637;
+}
+[data-theme="stipple-night"] {
+  --page: #1C2728; --ground: #192223; --chrome: #1C2728; --card: #253131;
+  --ink: #E6E3DC; --muted: #8E999A; --faint: #8A9596; --line: #2E3A3B; --line2: #263031;
+  --accent: #E6E3DC; --accent-soft: #253131; --accent-ink: #E6E3DC; --on-accent: #1C2728;
+  --head-weight: 500; --head-track: -0.012em; --rule-h: 1px; --heat0: #263031;
+  --shadow: none; --band: #212D2E; --band-ink: #E6E3DC; --danger: #E5766D; --on-danger: #1C2728;
+}
+[data-theme="stipple-night"] input.picker { color-scheme: dark; }
+[data-theme^="stipple"][data-font="serif"] { --writing: "Inter", system-ui, sans-serif; }
+[data-theme^="stipple"] body, [data-theme^="stipple"] .mono, [data-theme^="stipple"] .imgref, [data-theme^="stipple"] .prompt-again,
+[data-theme^="stipple"] .tagpick, [data-theme^="stipple"] .btn .k, [data-theme^="stipple"] .keys kbd, [data-theme^="stipple"] .path,
+[data-theme^="stipple"] .cal-g > span.cal-wk, [data-theme^="stipple"] .panel .heat-months, [data-theme^="stipple"] .stream .item .m,
+[data-theme^="stipple"] .stepper .mono, [data-theme^="stipple"] .popover kbd { font-family: "Inter", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+[data-theme^="stipple"] .search input { font-style: normal; font-size: 14px; }
+[data-theme^="stipple"] .brand span { font-family: "Inter", system-ui, sans-serif; font-style: normal; font-weight: 600; font-size: 15px; color: var(--ink); }
+[data-theme^="stipple"] .brand { color: var(--ink); }
+[data-theme^="stipple"] .brand svg { display: none; }
+[data-theme^="stipple"] .brand canvas.qmark-dither { display: block; width: 30px; height: 34px; image-rendering: pixelated; }
+
+/* Titles: Inter 500, small. */
+[data-theme^="stipple"] .sheet h1 { font-size: calc(var(--text) * 1.25); line-height: 1.25; letter-spacing: -.015em; }
+[data-theme^="stipple"] .title-input { font-size: calc(var(--text) * 1.25); line-height: 1.25; letter-spacing: -.015em; }
+[data-theme^="stipple"] .home h1, [data-theme^="stipple"] .lookback h1, [data-theme^="stipple"] .library-heading h1 { font-size: 30px; line-height: 1.2; letter-spacing: -.015em; }
+[data-theme^="stipple"] .settings nav h1 { font-size: 22px; }
+[data-theme^="stipple"] .tile .v { font-size: 30px; font-weight: 500; }
+[data-theme^="stipple"] .sheet .prose, [data-theme^="stipple"] .editor .backdrop, [data-theme^="stipple"] .editor textarea { font-size: calc(var(--text) * .72); line-height: 1.65; }
+[data-theme^="stipple"] .row .t, [data-theme^="stipple"] .card .title { font-size: 15px; font-weight: 500; }
+[data-theme^="stipple"] .row .ex { font-size: 13px; }
+[data-theme^="stipple"] .eyebrow, [data-theme^="stipple"] .group-label { letter-spacing: .05em; font-weight: 500; }
+[data-theme^="stipple"] .sheet .rule { display: none; }
+
+/* Hairlines, the selected row as a soft fill, tabs and filters as quiet chips. */
+[data-theme^="stipple"] .row { padding: 7px 8px; border-radius: 6px; }
+[data-theme^="stipple"] .row:hover { background: color-mix(in srgb, var(--accent-soft) 55%, transparent); }
+[data-theme^="stipple"] .row:hover .t { color: var(--ink); }
+[data-theme^="stipple"] .row.sel { background: var(--accent-soft); }
+[data-theme^="stipple"] .row.sel .t { color: var(--ink); font-weight: 500; }
+[data-theme^="stipple"] .row.sel .meta { color: var(--muted); }
+[data-theme^="stipple"] .tab[aria-current="page"] { align-self: center; height: 32px; border-bottom: none; border-radius: 5px; background: var(--accent-soft); color: var(--ink); font-weight: 500; }
+[data-theme^="stipple"] .tab .badge { background: none; color: var(--muted); padding: 0; min-width: 0; font-weight: 400; }
+[data-theme^="stipple"] .chip[aria-pressed="true"], [data-theme^="stipple"] .chip.on, [data-theme^="stipple"] .seg button[aria-pressed="true"] {
+  text-decoration: none; color: var(--ink); font-weight: 500; background: var(--accent-soft); padding: 0 8px; border-radius: 5px;
+}
+[data-theme^="stipple"] .chip, [data-theme^="stipple"] .chip:hover, [data-theme^="stipple"] .icon-btn:hover { color: var(--ink); }
+[data-theme^="stipple"] .btn { min-height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: 5px; color: var(--ink); font-size: 12.5px; }
+[data-theme^="stipple"] .btn:hover { border: 1px solid var(--muted); color: var(--ink); }
+[data-theme^="stipple"] .btn.ghost { border-color: transparent; }
+[data-theme^="stipple"] .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+[data-theme^="stipple"] .btn.primary:hover { text-decoration: none; color: var(--on-accent); }
+[data-theme^="stipple"] .btn.star-on { color: var(--ink); }
+[data-theme^="stipple"] .row .meta .star { color: var(--muted); }
+[data-theme^="stipple"] .tag, [data-theme^="stipple"] .taglink, [data-theme^="stipple"] .row .meta .rtag, [data-theme^="stipple"] .sheet .tagline { color: var(--ink); }
+[data-theme^="stipple"] .prose .taglink { padding: 0 6px; border: 1px solid var(--line); border-radius: 5px; font-size: .82em; line-height: 1.6; }
+[data-theme^="stipple"] .sheet .prose blockquote { position: relative; border-left: none; padding-left: 16px; }
+[data-theme^="stipple"] .sheet .prose blockquote::before { content: "\201C"; position: absolute; left: 0; top: -2px; font-size: 1.33em; font-style: normal; color: var(--muted); }
+[data-theme^="stipple"] .cal-d.today { color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--line); }
+[data-theme^="stipple"] .cal-d.has::after { background: var(--ink); }
+[data-theme^="stipple"] .cal-d.on { background: var(--accent-soft); color: var(--ink); }
+[data-theme^="stipple"] .cal-d.on::after { background: var(--ink); }
+.theme-card .pv-stipple b { font-family: "Inter", sans-serif; font-weight: 500; font-size: 19px; }
+.theme-card .pv-stipple small { font-family: "Inter", sans-serif; }
+[data-theme^="stipple"] .home .card[data-action="new"] .title { font-size: 22px; font-weight: 500; }
+[data-theme^="stipple"] .home .card[data-action="new"] .title::after { color: var(--muted); }
+[data-theme^="stipple"] .home .card[data-action="new"] .sub { font-family: "Inter", sans-serif; font-style: normal; font-size: 14px; }
+[data-theme^="stipple"] .bars .b i { background: var(--line); }
+[data-theme^="stipple"] .bars .b.hi i { background: var(--ink); }
+[data-theme^="stipple"] .tile .v.acc { color: var(--ink); }
+
+/* The details row: Date | Time | Words | Status. Date and Time open the retime popover. */
+.details { display: flex; flex-wrap: wrap; align-items: baseline; row-gap: 4px; margin: -6px 0 0; padding: 6px 0; font-family: "Inter", system-ui, sans-serif; font-size: 13px; line-height: 1.25; font-variant-numeric: tabular-nums; color: var(--ink); }
+.details > * { display: inline-flex; align-items: baseline; gap: 5px; padding: 0 14px; border: none; border-left: 1px solid var(--line); background: none; color: inherit; font: inherit; }
+.details > :first-child { border-left: none; padding-left: 0; }
+.details button { cursor: pointer; text-decoration: underline dotted var(--line); text-underline-offset: 3px; }
+.details button:hover { text-decoration-color: var(--muted); }
+.details .lbl { font-size: 11.5px; color: var(--muted); }
+
+/* The band: full width of the page behind it, the picture at the column's width, fading into the page. */
+[data-theme^="stipple"] .page { overflow-x: hidden; }
+.sband { position: relative; margin: -32px 0 2px; flex-shrink: 0; display: flex; justify-content: center; }
+.sband::before { content: ""; position: absolute; top: 0; bottom: 0; left: -100vw; right: -100vw; background: var(--band); }
+.sband canvas { position: relative; display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+.sband-fade { position: absolute; left: -100vw; right: -100vw; bottom: 0; height: 30%; pointer-events: none; background: linear-gradient(to bottom, transparent, var(--page)); }
+.sband.fresh canvas { animation: sband-in .4s steps(10) both; }
+@keyframes sband-in { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
+.sband .spark { position: absolute; width: 2px; height: 2px; background: var(--band-ink); pointer-events: none; animation: spark-drift 3.6s steps(36) infinite; }
+[data-theme="stipple-night"] .sband .spark { animation-name: spark-rise; }
+/* 10 steps a second, each a whole 2px dot: mist drifts sideways by day, embers rise by night. */
+@keyframes spark-drift { 0% { transform: translate(0, 0); opacity: 0; } 20% { opacity: 1; } 80% { opacity: 1; } 100% { transform: translate(72px, -4px); opacity: 0; } }
+@keyframes spark-rise { 0% { transform: translate(0, 0); opacity: 0; } 15% { opacity: 1; } 100% { transform: translate(6px, -72px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sband .spark { display: none; } .sband.fresh canvas { animation: none; } }
+.app.narrow .sband { margin-top: -24px; }
+@media print { .sband .spark, .sband-fade { display: none; } }
+
+/* On this day as a timeline: a filled dot for today, hollow for earlier years, a 1px line between. */
+.otd-line { position: relative; display: flex; flex-direction: column; gap: 14px; padding: 4px 0; }
+.otd-line::before { content: ""; position: absolute; left: 3px; top: 12px; bottom: 16px; width: 1px; background: var(--line); }
+.otd-i { position: relative; display: flex; gap: 12px; padding: 0; border: none; background: none; color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
+.otd-dot { width: 7px; height: 7px; margin-top: 5px; flex-shrink: 0; border-radius: 50%; box-sizing: border-box; border: 1px solid var(--muted); background: var(--page); }
+.otd-dot.on { border: none; background: var(--ink); }
+.otd-b { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.otd-h { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.otd-h b { font-weight: 500; }
+.otd-h .lbl { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.otd-t { font-size: 13.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.otd-i:hover .otd-t { color: var(--ink); }
+
+/* Two-ink pictures, every theme: black in the ink, pure red in the accent (the spot in Press). */
+svg.defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+img.ink { filter: url(#qink); }
+.lightbox img.ink { background: var(--page); box-shadow: none; }
+.mtile img.ink { object-fit: contain; background: var(--page); }
+/* The lightbox is dark in every theme: its buttons keep their own light-on-dark look. */
+[data-theme^="stipple"] .lb-bar .btn, [data-theme^="press"] .lb-bar .btn { color: #eee; border: 1px solid rgba(255,255,255,.2); padding: 0 12px; text-shadow: none; }

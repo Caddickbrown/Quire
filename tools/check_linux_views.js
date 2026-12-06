@@ -181,8 +181,66 @@ for (const t of themes) {
   const row = picker.find(x => x[0] === t.id);
   assert.deepEqual(row.slice(2, 5).map(x => x.toUpperCase()), [t.page, t.ink, t.accent].map(x => x.toUpperCase()), `${t.id}: the theme picker's colours`);
   // Text colours pass WCAG AA (4.5:1) on the page and on a card: ink, muted, the accent, and faint, which placeholders use.
+  // Stipple Night's card is its selected-row colour, and its token sheet keeps faint off it ("not on selected").
   for (const key of ['ink', 'muted', 'faint', 'accent']) for (const ground of ['page', 'card'])
-    assert.ok(ratio(t[key], t[ground]) >= 4.5, `${t.id}: ${key} on ${ground} is ${ratio(t[key], t[ground]).toFixed(2)}:1`);
+    if (!(key === 'faint' && ground === 'card' && t.card === t.accent_soft && t.band)) assert.ok(ratio(t[key], t[ground]) >= 4.5, `${t.id}: ${key} on ${ground} is ${ratio(t[key], t[ground]).toFixed(2)}:1`);
 }
 
-console.log('Linux view checks passed: reader markdown, escaping on every page, list limits, theme tokens against themes.json and their contrast, On this day and Look back without split journals, the Split journals panel, impossible dates, bracketed links, plurals, yesterday and the year picker.');
+// Press and Stipple: their dark partners, and the picker knows every dark theme.
+assert.deepEqual(JSON.parse(run('JSON.stringify(DARK_PARTNER)')), { 'marathon-day': 'marathon', press: 'press-night', stipple: 'stipple-night' });
+for (const t of themes) assert.equal(run('DARK_THEMES').includes(t.id), t.dark, `${t.id}: DARK_THEMES matches themes.json's "dark"`);
+assert.equal(themes.find(t => t.id === 'stipple').band_h, run('BAND.h'), 'the band height is themes.json band_h');
+assert.equal(themes.find(t => t.id === 'stipple').band_fade, run('BAND.fade'), 'the band fade is themes.json band_fade');
+assert.equal(themes.find(t => t.id === 'stipple').dither_dot, run('BAND.dot'), 'the band dot is themes.json dither_dot');
+
+// The Bayer matrix: 64 distinct thresholds, the classic corner values.
+const bayer = JSON.parse(run('JSON.stringify(BAYER8)'));
+assert.equal(new Set(bayer.flat()).size, 64);
+assert.deepEqual([bayer[0][0], bayer[0][1], bayer[1][0], bayer[1][1]].map(v => Math.round(v * 64 - 0.5)), [0, 32, 48, 16]);
+// Dither: a light theme dots the dark half, Night the bright half, and the bottom thins out.
+run(`var W = 64, H = 64, LUM = new Float32Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) LUM[y * W + x] = x < 32 ? 0.1 : 0.9;`);
+const count = (expr) => run(`(() => { const d = ${expr}; let l = 0, r = 0; for (let y = 0; y < 40; y++) for (let x = 0; x < 64; x++) if (d.on[y * 64 + x]) (x < 32 ? l++ : r++); return [l, r]; })()`);
+const [lightL, lightR] = count('ditherBand(LUM, W, H, false, 0, 0)');
+assert.ok(lightL > 1000 && lightR < 100, `light: dots in the dark half (${lightL}, ${lightR})`);
+const [darkL, darkR] = count('ditherBand(LUM, W, H, true, 0, 0)');
+assert.ok(darkR > 1000 && darkL < 100, `night: dots in the bright half (${darkL}, ${darkR})`);
+const rows = run(`(() => { const d = ditherBand(LUM, W, H, false, 0.3, 0); const n = y0 => { let c = 0; for (let y = y0; y < y0 + 8; y++) for (let x = 0; x < 32; x++) c += d.on[y * 64 + x]; return c; }; return [n(0), n(56)]; })()`);
+assert.ok(rows[1] < rows[0] / 3, `the band thins towards the bottom (${rows})`);
+assert.ok(run('ditherMark(30, 34).reduce((a, b) => a + b, 0)') > 60, 'the dithered mark has dots');
+
+// Ink-only markers, as Apple's InkImage reads them.
+const png = (chunks) => { const sig = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], out = [...sig];
+  for (const [type, body] of chunks) { const b = [...Buffer.from(body, 'latin1')]; out.push(b.length >>> 24, (b.length >> 16) & 255, (b.length >> 8) & 255, b.length & 255, ...Buffer.from(type), ...b, 0, 0, 0, 0); } return `new Uint8Array([${out}])`; };
+assert.equal(run(`pngHasInkMarker(${png([['IHDR', '0123456789abc'], ['tEXt', 'quire-ink\u00001'], ['IEND', '']])})`), true);
+assert.equal(run(`pngHasInkMarker(${png([['IHDR', '0123456789abc'], ['tEXt', 'Comment\u00001'], ['IEND', '']])})`), false);
+assert.equal(run(`pngHasInkMarker(${png([['IHDR', '0123456789abc'], ['IEND', ''], ['tEXt', 'quire-ink\u00001']])})`), false, 'nothing after IEND');
+const gif = c => `new Uint8Array([${[...Buffer.from('GIF89a'), 1, 0, 1, 0, 0, 0, 0, 0x21, 0xFE, c.length, ...Buffer.from(c), 0, 0x3B]}])`;
+assert.equal(run(`gifHasInkMarker(${gif('quire-ink=1')})`), true);
+assert.equal(run(`gifHasInkMarker(${gif('made with love')})`), false);
+assert.equal(run(`isInkOnly(new Uint8Array(4), 'assets/2026/12/fire.INK.gif')`), true);
+assert.equal(run(`isInkOnly(new Uint8Array(4), 'assets/2026/12/fire.png')`), false);
+// The two-ink matrix: black → the ink, pure red → the accent, white and grey → the ink, alpha kept.
+run(`var M = inkMatrix('#1C1915', '#B5321A').split('  ').map(r => r.split(' ').map(Number)); var px = (r, g, b) => M.slice(0, 3).map(row => Math.round(Math.min(1, Math.max(0, row[0] * r + row[1] * g + row[2] * b + row[4])) * 255));`);
+assert.deepEqual(Array.from(run('px(0, 0, 0)')), [0x1C, 0x19, 0x15]);
+assert.deepEqual(Array.from(run('px(1, 0, 0)')), [0xB5, 0x32, 0x1A]);
+assert.deepEqual(Array.from(run('px(1, 1, 1)')), [0x1C, 0x19, 0x15]);
+assert.deepEqual(Array.from(run('M[3]')), [0, 0, 0, 1, 0]);
+
+// Stipple's reader: the details row replaces the toolbar's date, and Date and Time still retime.
+run(`S.entries = [${entry('journal/2026/10/12.md', 'journal', '2026-10-12 07:42:00', 'Lake before the light')}, ${entry('journal/2025/10/12.md', 'journal', '2025-10-12 08:00:00', 'Snow on the shed')}]; S.entries[0].body = 'Mist.\\n\\n![](../../../assets/2026/10/lake.jpg)'; S.view = 'today';`);
+const almanacRead = run('renderRead(S.entries[0])');
+assert.doesNotMatch(almanacRead, /class="details"|class="sband"/, 'other themes keep the date line');
+element.dataset.theme = 'stipple';
+const stippleRead = run('renderRead(S.entries[0])');
+assert.match(stippleRead, /class="details"><button data-action="retime"[^>]*><span class="lbl">Date<\/span>[^<]+<\/button><button data-action="retime"[^>]*><span class="lbl">Time<\/span>07:42<\/button><div><span class="lbl">Words<\/span>1<\/div><div><span class="lbl">Status<\/span>Filed<\/div>/);
+assert.equal((stippleRead.match(/data-action="retime"/g) || []).length, 2, 'the toolbar has no date button of its own');
+assert.match(stippleRead, /class="sband" data-band="assets\/2026\/10\/lake.jpg"/, 'the band is made from the first picture');
+const stippleHome = run('renderHome()');
+assert.match(stippleHome, /class="otd-line"><button class="otd-i"[^>]*><span class="otd-dot on"[^>]*><\/span><span class="otd-b"><span class="otd-h"><b>Today<\/b>/, 'today is the filled dot');
+assert.match(stippleHome, /<span class="otd-dot"[^>]*><\/span><span class="otd-b"><span class="otd-h"><b>1 year ago<\/b>/, 'earlier years are hollow');
+assert.match(run('S.year = 2026; renderLookBack()'), /class="otd-line"/, 'Look back draws the timeline too');
+element.dataset.theme = 'press';
+assert.doesNotMatch(run('renderRead(S.entries[0])'), /class="details"|class="sband"/);
+delete element.dataset.theme;
+
+console.log('Linux view checks passed: reader markdown, escaping on every page, list limits, theme tokens against themes.json and their contrast, On this day and Look back without split journals, the Split journals panel, impossible dates, bracketed links, plurals, yesterday and the year picker; Press and Stipple (partners, dither, the details row, the timeline) and ink-only markers and the two-ink matrix.');

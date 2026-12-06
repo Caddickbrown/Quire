@@ -37,10 +37,14 @@ const THEMES = [
   ['night', 'Night', '#121416', '#E6E6E3', '#7FB685', 400],
   ['marathon', 'Marathon', '#0B0C0C', '#ECEFE9', '#C8FF00', 800],
   ['marathon-day', 'Marathon Day', '#E6E8E3', '#0B0C0C', '#3F5600', 800],
+  ['press', 'Press', '#F2EBDA', '#1C1915', '#B5321A', 700],
+  ['press-night', 'Press Night', '#14120F', '#EFE4CC', '#E8743B', 600],
+  ['stipple', 'Stipple', '#ECE8E2', '#1E2829', '#2E3D3E', 500],
+  ['stipple-night', 'Stipple Night', '#1C2728', '#E6E3DC', '#E6E3DC', 500],
 ];
-const DARK_THEMES = ['cinema', 'night', 'marathon'];
+const DARK_THEMES = ['cinema', 'night', 'marathon', 'press-night', 'stipple-night'];
 // Each light theme's dark partner when "go dark with the system" is on.
-const DARK_PARTNER = { 'marathon-day': 'marathon' };
+const DARK_PARTNER = { 'marathon-day': 'marathon', press: 'press-night', stipple: 'stipple-night' };
 const TABS = [
   { id: 'today', label: 'Today', key: '1' },
   { id: 'inbox', label: 'Inbox', key: '2' },
@@ -370,6 +374,7 @@ function applyUi() {
   ['--accent', '--accent-ink', '--on-accent', '--accent-soft'].forEach(p => r.style.removeProperty(p));
   const tg = picked ? themeGrounds() : null, acc = picked ? readableAccent(picked, tg.ink, tg.grounds) : null;
   if (acc) { r.style.setProperty('--accent', acc); r.style.setProperty('--accent-ink', acc); r.style.setProperty('--on-accent', onAccent(acc)); r.style.setProperty('--accent-soft', acc + '26'); }
+  try { updateInkFilter(); paintMark(); } catch { /* no window to draw in (the node checks) */ }
 }
 
 /* ---------- search grammar ----------
@@ -741,7 +746,7 @@ function renderRead(e) {
   return `<section class="entry-pane" aria-label="Entry">
     <div class="toolbar">
       ${S.narrow ? '<button class="btn" data-action="show-list">‹ List</button>' : ''}
-      ${dateButton(e.ts)}
+      ${isStipple() ? '' : dateButton(e.ts)}
       ${isDraft ? '<span class="pill">Draft</span>' : e.source === 'split' ? `<span class="pill">@${esc(e.split)} journal</span>` : ''}
       <span class="spacer"></span>
       <button class="btn ${e.starred ? 'star-on' : ''}" data-action="star" aria-label="${e.starred ? 'Unstar' : 'Star'}" title="Star">${icon.star(e.starred)}</button>
@@ -750,8 +755,10 @@ function renderRead(e) {
       ${isDraft ? `<button class="btn primary" data-action="file" title="Ctrl+J">File to ${fmtDay(e.date)} <span class="k">Ctrl+J</span></button>` : ''}
     </div>
     <div class="page"><article class="sheet print-sheet">
+      ${bandHtml(e)}
       <span class="print-only mono" style="font-size:12px;color:var(--muted)">${fmtLong(e.date)} · ${e.time}</span>
       ${e.title ? `<h1>${esc(e.title)}</h1><div class="rule"></div>` : ''}
+      ${isStipple() ? detailsHtml(e) : ''}
       <div class="prose" ${entryAttrs(e)}>${renderProse(e.body, e.file)}</div>
     </article></div>
     <div class="statusbar"><span class="mono">${plural(e.words, 'word')} · ${isDraft ? 'draft' : 'filed'}</span><span class="spacer"></span><span class="mono">${esc(e.file)}</span></div>
@@ -792,7 +799,7 @@ function renderProse(body, file) {
     if (!rel) return `<span class="imgref">${esc(alt || p)}</span>`;
     const kind = mediaKind(rel), name = rel.split('/').pop();
     const url = S.assetUrls.get(rel);
-    if (kind === 'image') return url ? `<span class="figure"><img class="media" src="${url}" alt="${esc(alt)}" data-action="lightbox" data-rel="${esc(rel)}" tabindex="0" role="button" aria-label="${esc(alt || name)}: open full size"><span class="caption mono">${esc(alt || name)}</span></span>` : `<span class="imgref" data-asset="${esc(rel)}">[image · ${esc(name)}]</span>`;
+    if (kind === 'image') return url ? `<span class="figure"><img class="media${inkClass(rel)}" src="${url}" alt="${esc(alt)}" data-action="lightbox" data-rel="${esc(rel)}" tabindex="0" role="button" aria-label="${esc(alt || name)}: open full size"><span class="caption mono">${esc(alt || name)}</span></span>` : `<span class="imgref" data-asset="${esc(rel)}">[image · ${esc(name)}]</span>`;
     if (kind === 'video') return url ? `<video class="media" controls src="${url}"></video>` : `<span class="imgref" data-asset="${esc(rel)}">[video · ${esc(name)}]</span>`;
     if (kind === 'audio') return url ? `<audio controls src="${url}"></audio>` : `<span class="imgref" data-asset="${esc(rel)}">[audio · ${esc(name)}]</span>`;
     return `<button class="imgref" data-action="open-asset" data-rel="${esc(rel)}">${icon.file} ${esc(alt || name)}</button>`;
@@ -852,7 +859,7 @@ function renderHome() {
     ${drafts.length && S.view !== 'inbox' ? `<button class="card" data-action="view" data-view="inbox"><span class="title">${drafts.length} draft${drafts.length === 1 ? '' : 's'} in the inbox</span><span class="sub">Oldest from ${fmtDay(drafts[drafts.length - 1].date)} · Ctrl+2</span></button>` : ''}
     ${S.hasTransfer && S.view === 'today' ? '<button class="card" data-action="file-transfer"><span class="title">transfer.md has entries to file</span><span class="sub">jnl’s batch import: file them straight into their days</span></button>' : ''}
     <span class="eyebrow" style="margin-top:10px">On this day</span>
-    ${otd.length ? otd.slice(0, 3).map(e => `<button class="card" data-action="open" ${entryAttrs(e)}><span class="sub mono">${fmtDayYear(e.date)} · ${today().slice(0, 4) - e.date.slice(0, 4)} year${today().slice(0, 4) - e.date.slice(0, 4) === 1 ? '' : 's'} ago</span><span class="title">${esc(e.title || firstLine(e.body))}</span></button>`).join('') : '<div class="empty-note">Nothing written on this day in earlier years.</div>'}
+    ${isStipple() && (otd.length || todayN) ? otdTimeline(otd, 'open', 3) : otd.length ? otd.slice(0, 3).map(e => `<button class="card" data-action="open" ${entryAttrs(e)}><span class="sub mono">${fmtDayYear(e.date)} · ${today().slice(0, 4) - e.date.slice(0, 4)} year${today().slice(0, 4) - e.date.slice(0, 4) === 1 ? '' : 's'} ago</span><span class="title">${esc(e.title || firstLine(e.body))}</span></button>`).join('') : '<div class="empty-note">Nothing written on this day in earlier years.</div>'}
     ${S.isSample ? '<div class="banner">You’re looking at the sample journal. Settings › Folder points Quire at a copy of your real one.</div>' : ''}
   </div></section>`;
 }
@@ -891,7 +898,7 @@ function renderMedia() {
   const total = list.reduce((a, x) => a + (x.bytes || 0), 0);
   const tile = a => {
     const url = S.assetUrls.get(a.rel), o = first(a);
-    const inner = a.kind === 'image' && url ? `<img src="${url}" alt="" loading="lazy">` : `<span class="tile-k">${icon[a.kind] || icon.file}<small>${esc(name(a))}</small></span>`;
+    const inner = a.kind === 'image' && url ? `<img class="${inkClass(a.rel).trim()}" src="${url}" alt="" loading="lazy" data-rel="${esc(a.rel)}">` : `<span class="tile-k">${icon[a.kind] || icon.file}<small>${esc(name(a))}</small></span>`;
     return `<div class="mtile ${a.referenced ? '' : 'orphan'}" data-ctx="asset" data-rel="${esc(a.rel)}">
       <button class="mtile-main" data-action="${a.kind === 'image' ? 'lightbox' : 'open-asset'}" data-rel="${esc(a.rel)}" ${o ? entryAttrs(o) : ''} aria-label="${esc(name(a))}">${inner}<span class="tile-d">${o ? fmtDay(o.date) : a.referenced ? 'unlinked' : 'orphan'}</span></button>
       <button class="mtile-more" data-action="asset-menu" data-rel="${esc(a.rel)}" aria-label="More for ${esc(name(a))}" aria-haspopup="menu">${icon.more}</button></div>`;
@@ -966,6 +973,7 @@ async function resolveVisibleMedia() {
     const e = entryFrom(pr, true);
     if (e) pr.innerHTML = renderProse(e.body, e.file);
   }
+  markInk().catch(() => {});
 }
 
 /* ---------- the composer ---------- */
@@ -1793,8 +1801,9 @@ function popoverKey(ev) {
 
 /* ---------- lightbox ---------- */
 function openLightbox(rel, url, owner) {
-  openPopover(`<div class="lightbox" role="dialog" aria-label="Image"><img src="${url}" alt=""><div class="lb-bar"><span class="mono">${esc(rel.split('/').pop())}</span><span class="spacer"></span>${owner ? `<button class="btn" data-action="open-journal" ${entryAttrs(owner)}>Open entry</button>` : ''}<button class="btn" data-action="open-asset" data-rel="${esc(rel)}">Open in app</button><button class="btn" id="ask-no">Close</button></div></div>`, '#ask-no');
+  openPopover(`<div class="lightbox" role="dialog" aria-label="Image"><img class="${inkClass(rel).trim()}" src="${url}" alt="" data-rel="${esc(rel)}"><div class="lb-bar"><span class="mono">${esc(rel.split('/').pop())}</span><span class="spacer"></span>${owner ? `<button class="btn" data-action="open-journal" ${entryAttrs(owner)}>Open entry</button>` : ''}<button class="btn" data-action="open-asset" data-rel="${esc(rel)}">Open in app</button><button class="btn" id="ask-no">Close</button></div></div>`, '#ask-no');
   $('#ask-no').onclick = closePopover; askConfirm.cancel = closePopover;
+  markInk().catch(() => {});
 }
 
 /** Print what is on the page once its pictures are there. Media is resolved after a render, so a print taken
@@ -2072,7 +2081,7 @@ function renderLookBack() {
     </div>
     <div class="col">
       <span class="eyebrow" style="padding-top:12px">On this day</span>
-      ${otd.length ? otd.slice(0, 4).map(e => `<button class="card" data-action="open-journal" ${entryAttrs(e)}><span class="sub mono">${fmtDayYear(e.date)}</span><span class="title">${esc(e.title || firstLine(e.body))}</span>${e.title ? `<span class="sub">${esc(firstLine(e.body))}</span>` : ''}</button>`).join('') : '<div class="empty-note">Nothing on this day in earlier years.</div>'}
+      ${isStipple() && otd.length ? otdTimeline(otd, 'open-journal', 4) : otd.length ? otd.slice(0, 4).map(e => `<button class="card" data-action="open-journal" ${entryAttrs(e)}><span class="sub mono">${fmtDayYear(e.date)}</span><span class="title">${esc(e.title || firstLine(e.body))}</span>${e.title ? `<span class="sub">${esc(firstLine(e.body))}</span>` : ''}</button>`).join('') : '<div class="empty-note">Nothing on this day in earlier years.</div>'}
       <button class="daylink" data-action="random" style="font-family:var(--writing);font-size:19px;color:var(--ink)">A random entry <span style="color:var(--accent)">→</span> <span class="k mono" style="font-size:11px;color:var(--muted)">Ctrl+R</span></button>
       <div class="panel"><h2>All time</h2>
         <div class="sub" style="font-size:13px;color:var(--muted);line-height:1.6">${plural(all.length, 'entry', 'entries')} over ${plural(days.size, 'day')} · ${(n => `${short(n)} ${n === 1 ? 'word' : 'words'}`)(all.reduce((a, e) => a + e.words, 0))} · since ${dates[0] ? fmtDayYear(dates[0]) : '—'}</div></div>
@@ -2112,7 +2121,7 @@ function sizesHtml() {
 function renderSettings() {
   const sw = (k, label, note) => `<div class="srow"><div class="lbl"><span>${label}</span>${note ? `<span class="note">${note}</span>` : ''}</div><button class="switch" role="switch" aria-checked="${!!S.ui[k]}" aria-label="${label}" data-action="toggle" data-k="${k}"></button></div>`;
   const seg = (k, label, opts, note) => `<div class="srow"><div class="lbl"><span>${label}</span>${note ? `<span class="note">${note}</span>` : ''}</div><div class="seg">${opts.map(([v, l]) => `<button data-action="set" data-k="${k}" data-v="${v}" aria-pressed="${S.ui[k] == v}">${l}</button>`).join('')}</div></div>`;
-  const theme = ([id, name, bg, ink, acc, w]) => `<button class="theme-card" data-action="set" data-k="theme" data-v="${id}" aria-pressed="${S.ui.theme === id}"><div class="pv${id.startsWith('marathon') ? ' pv-marathon' : ''}" style="background:${bg};color:${ink}"><b style="font-weight:${w}">Aa</b><i style="background:${acc}"></i><small>The rain stopped around six…</small></div><span class="nm">${name}${S.ui.theme === id ? ' ✓' : ''}</span></button>`;
+  const theme = ([id, name, bg, ink, acc, w]) => `<button class="theme-card" data-action="set" data-k="theme" data-v="${id}" aria-pressed="${S.ui.theme === id}"><div class="pv${id.startsWith('marathon') ? ' pv-marathon' : id.startsWith('press') ? ' pv-press' : id.startsWith('stipple') ? ' pv-stipple' : ''}" style="background:${bg};color:${ink}"><b style="font-weight:${w}">Aa</b><i style="background:${acc}"></i><small>The rain stopped around six…</small></div><span class="nm">${name}${S.ui.theme === id ? ' ✓' : ''}</span></button>`;
   const tpl = S.tplEdit !== null ? S.templates.find(t => t.name === S.tplEdit) : null;
   const splitNote = { env: 'Currently from the JNL_SPLIT_TAGS environment variable.', 'jnl config': 'Currently from jnl’s config file (JNL_SPLIT_TAGS).' }[S.splitSource] || '';
   return `<div class="settings">
@@ -2138,7 +2147,7 @@ function renderSettings() {
           ${Object.entries(ACCENTS).map(([k, c]) => `<button class="swatch" data-action="set" data-k="accent" data-v="${k}" aria-pressed="${S.ui.accent === k}" aria-label="${k}" title="${k}" style="background:${c || 'conic-gradient(#8E2F1C 0 33%, #111 0 66%, #E08A6B 0)'}"></button>`).join('')}</div></div>
         ${seg('font', 'Writing font', [['serif', 'Serif'], ['sans', 'Sans'], ['system', 'System'], ['mono', 'Mono']])}
         ${seg('size', 'Text size', [['s', 'S'], ['m', 'M'], ['l', 'L'], ['xl', 'XL']])}
-        ${sw('autoDark', 'Go dark when the system is dark', 'Cinema for most themes; Marathon Day switches to Marathon')}
+        ${sw('autoDark', 'Go dark when the system is dark', 'Cinema for most themes; Marathon Day, Press and Stipple switch to their own Night')}
         ${sw('grouped', 'Group lists by date')}
         ${S.chromeAvail ? `<div class="srow"><div class="lbl"><span>Use the system title bar</span><span class="note">Off: Quire draws its own minimise, maximise and close in the top bar, which doubles as the drag handle. On: your desktop's bar and buttons.</span></div><button class="switch" role="switch" aria-checked="${!S.customChrome}" aria-label="Use the system title bar" data-action="system-titlebar"></button></div>` : ''}
       </section>
@@ -2374,6 +2383,7 @@ function afterRender() {
     composerResizeObserver.observe($('#editor'));
   }
   if ($('#body [data-asset]')) resolveVisibleMedia().catch(() => {});
+  markInk().catch(() => {}); paintBands().catch(() => {}); try { paintMark(); } catch { /* no masthead */ }
   const sel = $('.row.sel'); if (sel) sel.scrollIntoView({ block: 'nearest' });
   if (S.locked) $('#pin')?.focus();
 }
@@ -2974,6 +2984,262 @@ async function offerRecovery() {
 
 /** No PIN is set (an empty one unlocks). If even that can't be asked, there are no settings to hold a PIN. */
 const pinUnset = () => invoke('pin_check', { pin: '' }).then(ok => ok !== false, () => true);
+/* ---------- Press and Stipple, and two-ink pictures ----------
+   Press (and Press Night): paper texture and dot screens, all CSS. Stipple (and Stipple Night): a details row
+   in the reader, the On this day timeline, a dithered mark, and the entry's first picture redrawn as a band of
+   ordered-dither dots at the head of the page (themes.json: band, band_ink, dither "bayer8", dither_dot,
+   band_h, band_fade, motion). Two-ink pictures work in every theme: an ink-only image (marked like Apple's
+   InkImage: a PNG tEXt `quire-ink` = `1`, a GIF comment `quire-ink=1`, or a name ending .ink.png / .ink.gif)
+   is drawn through the SVG filter #qink, black in the theme's ink and pure red in its accent, so an animated
+   GIF is tinted frame by frame by the browser itself. */
+const themeNow = () => String(document.documentElement.dataset.theme || '');
+const isPress = () => themeNow().startsWith('press');
+const isStipple = () => themeNow().startsWith('stipple');
+/** Stipple's band, from themes.json (the CSS carries the colours as --band and --band-ink). */
+const BAND = { h: 0.56, fade: 0.3, dot: 2, side: 0.12 };
+
+/** The 8×8 Bayer matrix as thresholds in (0, 1): (m + 0.5) / 64. */
+const BAYER8 = (() => {
+  let m = [[0, 2], [3, 1]];
+  while (m.length < 8) {
+    const n = m.length, out = Array.from({ length: n * 2 }, () => Array(n * 2).fill(0));
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const v = 4 * m[y][x];
+      out[y][x] = v; out[y][x + n] = v + 2; out[y + n][x] = v + 3; out[y + n][x + n] = v + 1;
+    }
+    m = out;
+  }
+  return m.map(r => r.map(v => (v + 0.5) / 64));
+})();
+
+/** Ordered dither of a grey picture. `lum` is w×h luminance in 0..1. Light themes put a dot where the picture
+ *  is dark, Night where it is bright; the lowest `fade` share and the outer `side` share thin out. Returns a
+ *  Uint8Array, 1 = dot, and the cells that are brightest in the picture (where the drift starts). */
+function ditherBand(lum, w, h, dark, fade = BAND.fade, side = BAND.side) {
+  let lo = 1, hi = 0;
+  for (const v of lum) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  const span = hi - lo > 0.05 ? hi - lo : 1;
+  const on = new Uint8Array(w * h), bright = [];
+  for (let y = 0; y < h; y++) {
+    const fy = (y + 0.5) / h, f = fade ? Math.min(1, Math.max(0, (1 - fy) / fade)) : 1;
+    for (let x = 0; x < w; x++) {
+      const fx = (x + 0.5) / w, sd = side ? Math.min(1, Math.min(fx, 1 - fx) / side) : 1;
+      const v = (lum[y * w + x] - lo) / span;
+      if (v > 0.92 && fy < 1 - fade) bright.push([x, y]);
+      const tone = (dark ? v : 1 - v) * 0.97 * f * sd;
+      on[y * w + x] = tone > BAYER8[y % 8][x % 8] ? 1 : 0;
+    }
+  }
+  return { on, bright };
+}
+
+/** Quire's mark, ordered-dithered: a distance field from the stroke turned to tone, then the Bayer matrix
+ *  (the mockup's qmark.py). w×h cells, 1 = dot. */
+function ditherMark(w, h, width = 4.4, soft = 0.7, pad = 2) {
+  const pts = [];
+  const bez = (p0, p1, p2, p3) => { for (let i = 0; i <= 160; i++) { const t = i / 160, u = 1 - t; pts.push([u * u * u * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * p3[0], u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1]]); } };
+  const line = (a, b) => { for (let i = 0; i <= 60; i++) { const t = i / 60; pts.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } };
+  bez([36, 24], [76, 24], [76, 76], [36, 76]); bez([36, 34], [64, 34], [64, 66], [36, 66]); bez([36, 44], [52, 44], [52, 56], [36, 56]);
+  line([36, 24], [36, 76]); line([58, 66], [76, 82]);
+  const x0 = 22 - pad, y0 = 18 - pad, vw = 62 + 2 * pad, vh = 70 + 2 * pad, on = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const X = x0 + (x + 0.5) / w * vw, Y = y0 + (y + 0.5) / h * vh;
+    let d = 1e9; for (const p of pts) { const dd = Math.hypot(X - p[0], Y - p[1]); if (dd < d) d = dd; }
+    const tone = Math.min(1, Math.max(0, (width / 2 + soft - d) / (2 * soft))) * 0.97;
+    on[y * w + x] = tone > BAYER8[y % 8][x % 8] ? 1 : 0;
+  }
+  return on;
+}
+
+/** A PNG with the `tEXt` chunk `quire-ink` = `1` (Apple's InkImage.pngHasMarker). */
+function pngHasInkMarker(bytes) {
+  const sig = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+  if (bytes.length <= 8 || sig.some((b, i) => bytes[i] !== b)) return false;
+  let i = 8;
+  while (i + 8 <= bytes.length) {
+    const len = ((bytes[i] << 24) >>> 0) + (bytes[i + 1] << 16) + (bytes[i + 2] << 8) + bytes[i + 3];
+    const type = String.fromCharCode(bytes[i + 4], bytes[i + 5], bytes[i + 6], bytes[i + 7]);
+    const start = i + 8, end = start + len;
+    if (end + 4 > bytes.length) return false;
+    if (type === 'tEXt') {
+      const body = bytes.subarray(start, end), nul = body.indexOf(0);
+      if (nul > 0) {
+        const key = String.fromCharCode(...body.subarray(0, nul)), value = String.fromCharCode(...body.subarray(nul + 1)).trim();
+        if (key === 'quire-ink' && value === '1') return true;
+      }
+    }
+    if (type === 'IEND') return false;
+    i = end + 4;
+  }
+  return false;
+}
+/** A GIF with a comment extension holding `quire-ink=1` (Apple's InkImage.gifHasMarker). */
+function gifHasInkMarker(bytes) {
+  if (bytes.length < 6 || String.fromCharCode(...bytes.subarray(0, 4)) !== 'GIF8') return false;
+  const needle = 'quire-ink=1';
+  let i = 6;
+  while (i + 1 < bytes.length) {
+    if (bytes[i] === 0x21 && bytes[i + 1] === 0xFE) {
+      let j = i + 2, text = '';
+      while (j < bytes.length) { const n = bytes[j]; if (!n || j + 1 + n > bytes.length) break; text += String.fromCharCode(...bytes.subarray(j + 1, j + 1 + n)); j += 1 + n; }
+      if (text.includes(needle)) return true;
+      i = j + 1;
+    } else i++;
+  }
+  return false;
+}
+const hasInkSuffix = name => /\.ink\.(png|gif)$/i.test(String(name).split('/').pop());
+/** Whether these bytes (or this name) are an ink-only picture. */
+const isInkOnly = (bytes, name = '') => hasInkSuffix(name) || pngHasInkMarker(bytes) || gifHasInkMarker(bytes);
+
+/** rel → true/false once known, or the pending check. Assets are never rewritten in place, so it is kept. */
+const inkKnown = new Map();
+async function inkCheck(rel, url) {
+  if (inkKnown.has(rel)) return inkKnown.get(rel);
+  if (hasInkSuffix(rel)) { inkKnown.set(rel, true); return true; }
+  if (!/\.(png|gif|apng)$/i.test(rel) || !url) { inkKnown.set(rel, false); return false; }
+  const job = fetch(url).then(r => r.ok ? r.arrayBuffer() : null).then(b => !!b && isInkOnly(new Uint8Array(b), rel)).catch(() => false);
+  inkKnown.set(rel, job);
+  const v = await job; inkKnown.set(rel, v); return v;
+}
+/** Marks every ink-only picture on screen (entries, the library, the lightbox) so #qink draws it. */
+async function markInk() {
+  for (const img of $$('img[data-rel]')) {
+    if (img.dataset.ink) continue;
+    img.dataset.ink = 'checking';
+    const ink = await inkCheck(img.dataset.rel, img.getAttribute('src'));
+    img.dataset.ink = ink ? 'yes' : 'no';
+    img.classList.toggle('ink', ink);
+  }
+}
+const inkClass = rel => inkKnown.get(rel) === true ? ' ink' : '';
+/** #qink's matrix: out = ink + (accent − ink) × (r − (g + b) / 2), alpha kept. Pure black and any grey are
+ *  ink, pure red is the accent (the spot plate in Press). Colours in 0..1 sRGB. */
+function inkMatrix(ink, accent) {
+  const c = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+  const k = c(ink), a = c(accent), r = [];
+  for (let i = 0; i < 3; i++) { const d = a[i] - k[i]; r.push([d, -d / 2, -d / 2, 0, k[i]]); }
+  r.push([0, 0, 0, 1, 0]);
+  return r.map(row => row.map(v => +v.toFixed(4)).join(' ')).join('  ');
+}
+function updateInkFilter() {
+  const m = $('#qink-m'); if (!m?.setAttribute) return;
+  try {
+    const cs = getComputedStyle(document.documentElement), hex = v => /^#[0-9a-f]{6}$/i.test(v) ? v : null;
+    const ink = hex(cs.getPropertyValue('--ink').trim()), acc = hex(cs.getPropertyValue('--accent').trim());
+    if (ink && acc) m.setAttribute('values', inkMatrix(ink, acc));
+  } catch { /* no styles yet: the filter keeps its last colours */ }
+}
+
+/** Stipple: the entry's first picture, if it is a local image. */
+function firstImageRel(e) {
+  const re = new RegExp(mediaRe.source, 'g');
+  let m;
+  while ((m = re.exec(e.body || ''))) {
+    const p = m[2] ?? m[3];
+    if (/^https?:/i.test(p)) continue;
+    const rel = resolveRel(e.file, p);
+    if (rel && mediaKind(rel) === 'image' && !/\.svg$/i.test(rel)) return rel;
+  }
+  return null;
+}
+/** The band's place at the head of the reader; paintBands() draws it once the picture is known. */
+const bandHtml = e => { const rel = isStipple() ? firstImageRel(e) : null; return rel ? `<div class="sband" data-band="${esc(rel)}" role="img" aria-label="A dithered picture made from this entry’s first image"><canvas></canvas><div class="sband-fade" aria-hidden="true"></div></div>` : ''; };
+/** Stipple's reader line under the title: Date | Time | Words | Status; Date and Time retime the entry. */
+function detailsHtml(e) {
+  const status = e.source === 'inbox' ? 'Draft' : e.source === 'split' ? `@${esc(e.split)}` : 'Filed';
+  return `<div class="details"><button data-action="retime" aria-label="Change date and time"><span class="lbl">Date</span>${fmtDayYear(e.ts)}</button><button data-action="retime" aria-label="Change date and time"><span class="lbl">Time</span>${e.ts.slice(11, 16)}</button><div><span class="lbl">Words</span>${e.words}</div><div><span class="lbl">Status</span>${status}</div></div>`;
+}
+const bandCache = new Map();
+const reducedMotion = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
+function loadImage(url) {
+  return new Promise((ok, no) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => ok(im); im.onerror = no; im.src = url; });
+}
+async function makeBand(url, cw, ch, dark) {
+  const im = await loadImage(url);
+  const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+  const g = cv.getContext('2d', { willReadFrequently: true });
+  // Cover the band, centred.
+  const s = Math.max(cw / im.naturalWidth, ch / im.naturalHeight), dw = im.naturalWidth * s, dh = im.naturalHeight * s;
+  g.drawImage(im, (cw - dw) / 2, (ch - dh) / 2, dw, dh);
+  const px = g.getImageData(0, 0, cw, ch).data, lum = new Float32Array(cw * ch);
+  for (let i = 0; i < lum.length; i++) lum[i] = (0.2126 * px[i * 4] + 0.7152 * px[i * 4 + 1] + 0.0722 * px[i * 4 + 2]) / 255;
+  return ditherBand(lum, cw, ch, dark);
+}
+async function paintBands() {
+  const bands = $$('#body .sband[data-band]');
+  if (!bands.length) return;
+  const cs = getComputedStyle(document.documentElement);
+  const band = cs.getPropertyValue('--band').trim(), inkC = cs.getPropertyValue('--band-ink').trim();
+  const dark = themeNow().endsWith('night');
+  for (const el of bands) {
+    const rel = el.dataset.band, w = Math.round(el.clientWidth);
+    if (!w) continue;
+    const cw = Math.max(8, Math.floor(w / BAND.dot)), ch = Math.max(8, Math.round(cw * BAND.h));
+    const key = `${rel}|${themeNow()}|${cw}`;
+    if (el.dataset.painted === key) continue;
+    let d = bandCache.get(key), fresh = false;
+    if (!d) {
+      const [url] = await assetUrlsFor([rel]).catch(() => [null]);
+      if (!url) { el.remove(); continue; }
+      try { d = await makeBand(url, cw, ch, dark); } catch { el.remove(); continue; }
+      bandCache.set(key, d); fresh = true;
+    }
+    if (!el.isConnected) continue;
+    const cv = el.querySelector('canvas'); cv.width = cw; cv.height = ch;
+    cv.style.width = cw * BAND.dot + 'px'; cv.style.height = ch * BAND.dot + 'px';
+    const g = cv.getContext('2d'), img = g.createImageData(cw, ch);
+    const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+    const [br, bg, bb] = rgb(band), [ir, ig, ib] = rgb(inkC);
+    for (let i = 0; i < d.on.length; i++) {
+      const o = i * 4, dot = d.on[i];
+      img.data[o] = dot ? ir : br; img.data[o + 1] = dot ? ig : bg; img.data[o + 2] = dot ? ib : bb; img.data[o + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    el.dataset.painted = key;
+    el.classList.toggle('fresh', fresh && !reducedMotion());
+    el.querySelectorAll('.spark').forEach(x => x.remove());
+    if (!reducedMotion() && d.bright.length) {
+      // A dozen particles from the brightest cells, the same ones for the same picture.
+      let seed = [...rel].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+      const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+      for (let n = 0; n < 12; n++) {
+        const [x, y] = d.bright[Math.floor(rnd() * d.bright.length)];
+        const sp = document.createElement('span');
+        sp.className = 'spark'; sp.setAttribute('aria-hidden', 'true');
+        sp.style.left = (cv.offsetLeft + x * BAND.dot) + 'px'; sp.style.top = (y * BAND.dot) + 'px';
+        sp.style.animationDelay = (-rnd() * 3.6).toFixed(2) + 's';
+        el.appendChild(sp);
+      }
+    }
+  }
+}
+/** Stipple's masthead mark: the dithered Quire mark, 1pt dots, in band_ink. */
+let markKey = '';
+function paintMark() {
+  const brand = $('.brand'); if (!brand) return;
+  let cv = brand.querySelector('canvas.qmark-dither');
+  if (!isStipple()) { cv?.remove(); markKey = ''; return; }
+  const inkC = getComputedStyle(document.documentElement).getPropertyValue('--band-ink').trim();
+  if (cv && markKey === inkC) return;
+  if (!cv) { cv = document.createElement('canvas'); cv.className = 'qmark-dither'; cv.setAttribute('aria-hidden', 'true'); brand.prepend(cv); }
+  const w = 30, h = 34, on = ditherMark(w, h);
+  cv.width = w; cv.height = h;
+  const g = cv.getContext('2d'), img = g.createImageData(w, h), c = [1, 3, 5].map(i => parseInt(inkC.slice(i, i + 2), 16));
+  for (let i = 0; i < on.length; i++) if (on[i]) { img.data.set([...c, 255], i * 4); }
+  g.putImageData(img, 0, 0);
+  markKey = inkC;
+}
+/** On this day as a timeline (Stipple): a filled dot for today's entry, hollow ones for earlier years. */
+function otdTimeline(otd, action, max) {
+  const yr = today().slice(0, 4), todays = byNewest(filed().filter(e => e.source === 'journal' && e.date === today()));
+  const item = (e, isToday) => {
+    const n = yr - e.date.slice(0, 4);
+    return `<button class="otd-i" data-action="${action}" ${entryAttrs(e)}><span class="otd-dot${isToday ? ' on' : ''}" aria-hidden="true"></span><span class="otd-b"><span class="otd-h"><b>${isToday ? 'Today' : `${n} year${n === 1 ? '' : 's'} ago`}</b><span class="lbl">${fmtDayYear(e.date)}</span></span><span class="otd-t">${esc(e.title || firstLine(e.body))}</span></span></button>`;
+  };
+  return `<div class="otd-line">${todays.slice(0, 1).map(e => item(e, true)).join('')}${otd.slice(0, max).map(e => item(e, false)).join('')}</div>`;
+}
+
 /* ---------- boot ---------- */
 (async function boot() {
   // A settings file that couldn't be used is said in a banner; Quire never quietly opens the sample journal instead.
