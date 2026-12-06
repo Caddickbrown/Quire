@@ -253,7 +253,82 @@ fn encode(img: &DynamicImage, format: ImageFormat, icc: Option<&[u8]>) -> Option
 /// files with more than one frame (animated PNG, multi-page TIFF) return
 /// `None`.
 pub fn compress_image_bytes(bytes: &[u8], ext: &str) -> Option<Vec<u8>> {
+    if is_ink_only(bytes) {
+        return None;
+    }
     recompress(bytes, ext, false)
+}
+
+/// An "ink only" image (BestShot's two-colour looks: ink on transparent
+/// paper, drawn by the Apple app in the theme's ink): a PNG `tEXt` chunk
+/// `quire-ink` = `1`, or a GIF comment holding `quire-ink=1`. Never
+/// recompressed, which would drop the mark. (A name ending `.ink.png` or
+/// `.ink.gif` marks one too: `is_ink_name`.)
+pub fn is_ink_only(bytes: &[u8]) -> bool {
+    png_has_ink_mark(bytes) || gif_has_ink_mark(bytes)
+}
+
+/// `….ink.png` / `….ink.gif`, any case.
+pub fn is_ink_name(path: &Path) -> bool {
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_ascii_lowercase();
+    name.ends_with(".ink.png") || name.ends_with(".ink.gif")
+}
+
+fn png_has_ink_mark(b: &[u8]) -> bool {
+    if b.len() < 8 || &b[..8] != b"\x89PNG\r\n\x1a\n" {
+        return false;
+    }
+    let mut i = 8;
+    while i + 8 <= b.len() {
+        let len = u32::from_be_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]) as usize;
+        let kind = &b[i + 4..i + 8];
+        let start = i + 8;
+        let Some(end) = start.checked_add(len) else { return false };
+        if end + 4 > b.len() {
+            return false;
+        }
+        if kind == b"tEXt" {
+            let body = &b[start..end];
+            if let Some(nul) = body.iter().position(|&c| c == 0) {
+                if &body[..nul] == b"quire-ink" && body[nul + 1..].trim_ascii() == b"1" {
+                    return true;
+                }
+            }
+        }
+        if kind == b"IEND" {
+            return false;
+        }
+        i = end + 4;
+    }
+    false
+}
+
+fn gif_has_ink_mark(b: &[u8]) -> bool {
+    if b.len() < 6 || (&b[..6] != b"GIF89a" && &b[..6] != b"GIF87a") {
+        return false;
+    }
+    let needle = b"quire-ink=1";
+    let mut i = 6;
+    while i + 1 < b.len() {
+        if b[i] == 0x21 && b[i + 1] == 0xFE {
+            let (mut j, mut text) = (i + 2, Vec::new());
+            while j < b.len() && b[j] != 0 {
+                let n = b[j] as usize;
+                if j + 1 + n > b.len() {
+                    break;
+                }
+                text.extend_from_slice(&b[j + 1..j + 1 + n]);
+                j += 1 + n;
+            }
+            if text.windows(needle.len()).any(|w| w == needle) {
+                return true;
+            }
+            i = j + 1;
+        } else {
+            i += 1;
+        }
+    }
+    false
 }
 
 /// True for a file holding more than one picture: an animated PNG, or a TIFF
@@ -646,6 +721,9 @@ fn compress_av(path: &Path, park: Option<&Park>) -> Result<Option<i64>, MediaErr
 }
 
 fn compress_image_file(path: &Path, park: Option<&Park>) -> Result<Option<i64>, MediaError> {
+    if is_ink_name(path) {
+        return Ok(None);
+    }
     let bytes = fs::read(path).map_err(|e| MediaError::Failed(format!("{}: {e}", path.display())))?;
     match compress_image_bytes(&bytes, &ext_of(path)) {
         Some(out) => {
@@ -1403,6 +1481,53 @@ mod tests {
         let img = DynamicImage::ImageRgb8(RgbImage::from_pixel(4, 4, Rgb([10, 20, 30])));
         let src = encode(&img, ImageFormat::Png, None).unwrap(); // already best-compressed
         assert!(compress_image_bytes(&src, "png").is_none());
+    }
+
+    /// A PNG with a `tEXt` chunk put in before IEND, as BestShot marks one.
+    fn with_text_chunk(png: &[u8], keyword: &str, value: &str) -> Vec<u8> {
+        let mut body = b"tEXt".to_vec();
+        body.extend_from_slice(keyword.as_bytes());
+        body.push(0);
+        body.extend_from_slice(value.as_bytes());
+        let mut crc = 0xFFFF_FFFFu32;
+        for &byte in &body {
+            crc ^= byte as u32;
+            for _ in 0..8 {
+                crc = if crc & 1 != 0 { (crc >> 1) ^ 0xEDB8_8320 } else { crc >> 1 };
+            }
+        }
+        let mut chunk = ((body.len() - 4) as u32).to_be_bytes().to_vec();
+        chunk.extend_from_slice(&body);
+        chunk.extend_from_slice(&(crc ^ 0xFFFF_FFFF).to_be_bytes());
+        let mut out = png.to_vec();
+        let at = out.len() - 12;
+        out.splice(at..at, chunk);
+        out
+    }
+
+    #[test]
+    fn ink_only_images_are_never_recompressed() {
+        let src = encode(&photo_like(3000, 2000), ImageFormat::Png, None).unwrap();
+        assert!(compress_image_bytes(&src, "png").is_some(), "a plain one shrinks");
+        let marked = with_text_chunk(&src, "quire-ink", "1");
+        assert!(is_ink_only(&marked));
+        assert!(image::load_from_memory(&marked).is_ok(), "still a valid PNG");
+        assert!(compress_image_bytes(&marked, "png").is_none());
+        assert!(!is_ink_only(&with_text_chunk(&src, "quire-ink", "0")));
+        assert!(!is_ink_only(&with_text_chunk(&src, "Comment", "1")));
+    }
+
+    #[test]
+    fn ink_only_gif_comment_and_name() {
+        let mut gif = b"GIF89a\x01\x00\x01\x00\x00\x00\x00".to_vec();
+        gif.extend_from_slice(&[0x21, 0xFE, 11]);
+        gif.extend_from_slice(b"quire-ink=1");
+        gif.extend_from_slice(&[0x00, 0x3B]);
+        assert!(is_ink_only(&gif));
+        assert!(!is_ink_only(b"GIF89a\x01\x00\x01\x00\x00\x00\x00\x3B"));
+        assert!(is_ink_name(Path::new("assets/a.INK.png")));
+        assert!(is_ink_name(Path::new("a.ink.gif")));
+        assert!(!is_ink_name(Path::new("a.png")));
     }
 
     #[test]
