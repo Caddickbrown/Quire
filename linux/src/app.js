@@ -3025,7 +3025,9 @@ function ditherBand(lum, w, h, dark, fade = BAND.fade, side = BAND.side) {
     for (let x = 0; x < w; x++) {
       const fx = (x + 0.5) / w, sd = side ? Math.min(1, Math.min(fx, 1 - fx) / side) : 1;
       const v = (lum[y * w + x] - lo) / span;
-      if (v > 0.92 && fy < 1 - fade) bright.push([x, y]);
+      // Where the drift starts: bright, and far enough from the edges that a particle stays on the picture
+      // (mist drifts 36 dots sideways by day, embers rise 36 by night).
+      if (v > 0.92 && fy < 1 - fade && (dark ? y > 38 : x < w - 40)) bright.push([x, y]);
       const tone = (dark ? v : 1 - v) * 0.97 * f * sd;
       on[y * w + x] = tone > BAYER8[y % 8][x % 8] ? 1 : 0;
     }
@@ -3159,7 +3161,8 @@ async function makeBand(url, cw, ch, dark) {
   const im = await loadImage(url);
   const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
   const g = cv.getContext('2d', { willReadFrequently: true });
-  // Cover the band, centred.
+  // Transparency is paper. Cover the band, centred.
+  g.fillStyle = '#fff'; g.fillRect(0, 0, cw, ch);
   const s = Math.max(cw / im.naturalWidth, ch / im.naturalHeight), dw = im.naturalWidth * s, dh = im.naturalHeight * s;
   g.drawImage(im, (cw - dw) / 2, (ch - dh) / 2, dw, dh);
   const px = g.getImageData(0, 0, cw, ch).data, lum = new Float32Array(cw * ch);
@@ -3182,7 +3185,9 @@ async function paintBands() {
     if (!d) {
       const [url] = await assetUrlsFor([rel]).catch(() => [null]);
       if (!url) { el.remove(); continue; }
-      try { d = await makeBand(url, cw, ch, dark); } catch { el.remove(); continue; }
+      // An ink-only picture keeps its ink as the dots, by day and by night.
+      const ink = await inkCheck(rel, url).catch(() => false);
+      try { d = await makeBand(url, cw, ch, dark && !ink); } catch { el.remove(); continue; }
       bandCache.set(key, d); fresh = true;
     }
     if (!el.isConnected) continue;

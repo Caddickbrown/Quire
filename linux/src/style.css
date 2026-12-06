@@ -1027,7 +1027,7 @@ textarea.title-input { display: block; min-height: 1.15em; resize: none; overflo
 [data-theme^="press"] .toolbar { background: var(--rule-b), var(--page); padding-bottom: 18px; }
 [data-theme^="press"] .search { border-bottom: none; background: var(--rule-b), transparent; }
 [data-theme^="press"] .card { border-top: none; background: var(--rule-t); padding-top: 22px; }
-[data-theme^="press"] .card + .card { background: none; }
+[data-theme^="press"] .card + .card { background: none; padding-top: 4px; }
 [data-theme^="press"] .home .card[data-action="new"] { border-bottom: none; background: var(--rule-t), var(--rule-b); padding-bottom: 22px; }
 [data-theme^="press"] .home .card[data-action="new"] .title::after { content: " +"; color: var(--spot); }
 [data-theme^="press"] .stream .item, [data-theme^="press"] .gallery-tools, [data-theme^="press"] .library-heading { border-bottom: none; background: var(--rule-b); padding-bottom: 22px; }
@@ -1038,7 +1038,7 @@ textarea.title-input { display: block; min-height: 1.15em; resize: none; overflo
 [data-theme^="press"] .sheet .rule { display: none; }
 [data-theme^="press"] .sheet .prose hr { border: none; height: 6px; background: var(--rule-t); }
 [data-theme^="press"] .tile.sep { border-left: none; background: radial-gradient(circle, var(--ink) 0.9px, transparent 1.35px) 0 0 / 6px 6px repeat-y; }
-[data-theme^="press"] .bars { border-bottom: none; background: var(--rule-b); padding-bottom: 6px; }
+[data-theme^="press"] .bars { border-bottom: none; background: var(--rule-b); padding-bottom: 10px; }
 [data-theme^="press"] .bars .b i, [data-theme^="press"] .bars .b.hi i { background: var(--dots-m); }
 [data-theme^="press"] .bars .b.hi i { background: var(--dots-l); }
 
@@ -1187,7 +1187,8 @@ textarea.title-input { display: block; min-height: 1.15em; resize: none; overflo
 
 /* On this day as a timeline: a filled dot for today, hollow for earlier years, a 1px line between. */
 .otd-line { position: relative; display: flex; flex-direction: column; gap: 14px; padding: 4px 0; }
-.otd-line::before { content: ""; position: absolute; left: 3px; top: 12px; bottom: 16px; width: 1px; background: var(--line); }
+/* Each year joins the next: from under its dot to the top of the next one. */
+.otd-i:not(:last-child)::before { content: ""; position: absolute; left: 3px; top: 12px; height: calc(100% + 7px); width: 1px; background: var(--line); }
 .otd-i { position: relative; display: flex; gap: 12px; padding: 0; border: none; background: none; color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
 .otd-dot { width: 7px; height: 7px; margin-top: 5px; flex-shrink: 0; border-radius: 50%; box-sizing: border-box; border: 1px solid var(--muted); background: var(--page); }
 .otd-dot.on { border: none; background: var(--ink); }
@@ -1205,3 +1206,4 @@ img.ink { filter: url(#qink); }
 .mtile img.ink { object-fit: contain; background: var(--page); }
 /* The lightbox is dark in every theme: its buttons keep their own light-on-dark look. */
 [data-theme^="stipple"] .lb-bar .btn, [data-theme^="press"] .lb-bar .btn { color: #eee; border: 1px solid rgba(255,255,255,.2); padding: 0 12px; text-shadow: none; }
+[data-theme^="press"] input.picker, [data-theme^="press"] .popover input, [data-theme^="press"] .popover textarea { border-radius: 0; }
