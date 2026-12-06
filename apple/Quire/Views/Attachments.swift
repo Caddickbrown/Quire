@@ -112,10 +112,11 @@ enum Attach {
                         }
                     }
                 } else {
+                    let suggested = provider.suggestedName
                     provider.loadDataRepresentation(forTypeIdentifier: id) { data, _ in
                         guard let data else { return }
                         let ext = type.preferredFilenameExtension ?? "dat"
-                        let name = provider.suggestedName.map {
+                        let name = suggested.map {
                             ($0 as NSString).pathExtension.lowercased() == ext.lowercased() ? $0 : "\($0).\(ext)"
                         }
                         Task { @MainActor in if let rel = store.saveAsset(data, ext: ext, name: name) { link(rel) } }

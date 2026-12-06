@@ -302,13 +302,14 @@ enum ShareCapture {
         guard let dir = pendingDir?.appendingPathComponent("assets", isDirectory: true) else { return nil }
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let id = UUID().uuidString
+        let suggested = provider.suggestedName ?? ""
         let copied: URL? = await withCheckedContinuation { cont in
             provider.loadFileRepresentation(forTypeIdentifier: type.identifier) { url, _ in
                 // The provider's file dies when this closure returns; copy now.
                 guard let url else { cont.resume(returning: nil); return }
                 // An ink-only image named `….ink.png` / `….ink.gif` keeps the
                 // `.ink` in its name (the app also reads the mark in the file).
-                let named = [url.lastPathComponent, provider.suggestedName ?? ""].contains {
+                let named = [url.lastPathComponent, suggested].contains {
                     let lower = $0.lowercased()
                     return lower.hasSuffix(".ink.png") || lower.hasSuffix(".ink.gif") || lower.hasSuffix(".ink")
                 }
