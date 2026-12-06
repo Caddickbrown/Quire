@@ -495,7 +495,7 @@ struct DeskColumns: View {
         return VStack(alignment: .leading, spacing: 2 * u) {
             HStack(spacing: 12 * u) {
                 QLogo(width: 30 * u, height: 34 * u)
-                Text("Quire").font(q.ui(19 * u, weight: .semibold))
+                Text("Quire").font(q.wordmark(22 * u))
             }
             .padding(.horizontal, 10 * u).padding(.bottom, 14 * u)
             if count > 0 {
@@ -597,7 +597,7 @@ struct DeskColumns: View {
         VStack(alignment: .leading, spacing: 16 * u) {
             Text(label).font(q.ui(15 * u)).foregroundStyle(q.mutedColor)
             Text(f.title.isEmpty ? (f.live ? "Title" : "Untitled") : f.title)
-                .font(q.ui(40 * u, weight: .medium)).tracking(-0.6 * u)
+                .font(q.writing(40 * u))
                 .foregroundStyle(f.title.isEmpty ? q.faintColor : q.inkColor)
                 .lineLimit(2).minimumScaleFactor(0.6)
                 .padding(.top, -8 * u)
@@ -630,7 +630,7 @@ struct DeskColumns: View {
                 if i > 0 { Rectangle().fill(q.lineColor).frame(width: 1, height: 20 * u).padding(.horizontal, 16 * u) }
                 HStack(alignment: .firstTextBaseline, spacing: 6 * u) {
                     Text(c.0).font(q.ui(14 * u)).foregroundStyle(q.mutedColor)
-                    Text(c.1).font(q.ui(16 * u))
+                    Text(c.1).font(c.0 == "Status" ? q.ui(16 * u) : q.mono(15 * u))
                 }
             }
         }
@@ -644,24 +644,24 @@ struct DeskColumns: View {
                                            ("\(s.words)", "words"), ("\(store.inboxDrafts.count)", "in the inbox")]
         return VStack(alignment: .leading, spacing: 22 * u) {
             Text(QDate.longDay()).font(q.ui(15 * u)).foregroundStyle(q.mutedColor)
-            Text("Today").font(q.ui(40 * u, weight: .medium)).tracking(-0.6 * u).padding(.top, -10 * u)
+            Text("Today").font(q.writing(40 * u)).padding(.top, -10 * u)
             HStack(alignment: .firstTextBaseline, spacing: 0) {
                 ForEach(Array(figures.enumerated()), id: \.offset) { i, f in
                     if i > 0 { Rectangle().fill(q.lineColor).frame(width: 1, height: 20 * u).padding(.horizontal, 16 * u) }
                     HStack(alignment: .firstTextBaseline, spacing: 6 * u) {
-                        Text(f.0).font(q.ui(26 * u, weight: .medium))
+                        Text(f.0).font(q.mono(24 * u, weight: .medium))
                         Text(f.1).font(q.ui(15 * u)).foregroundStyle(q.mutedColor)
                     }
                 }
             }
             Rectangle().fill(q.lineColor).frame(height: 1)
             HStack(alignment: .firstTextBaseline, spacing: 12 * u) {
-                Text("Begin a new entry").font(q.ui(24 * u, weight: .medium))
+                Text("Begin a new entry").font(q.writing(24 * u))
                 Text("n").font(q.ui(14 * u, weight: .semibold))
                     .padding(.horizontal, 6 * u).padding(.vertical, 1 * u)
                     .overlay(RoundedRectangle(cornerRadius: 4 * u).stroke(q.lineColor, lineWidth: 1))
             }
-            Text(QuirePrompts.prompt(offset: promptOffset)).font(q.ui(21 * u, weight: .regular)).italic()
+            Text(QuirePrompts.prompt(offset: promptOffset)).font(q.writing(21 * u, italic: true))
                 .foregroundStyle(q.mutedColor)
             Spacer(minLength: 0)
         }
@@ -703,7 +703,7 @@ struct DeskColumns: View {
                                     Text(y.date == JournalStore.nowDate() ? "today" : QDate.dayYear(y.date).components(separatedBy: " ").prefix(2).joined(separator: " "))
                                         .font(q.ui(14 * u)).foregroundStyle(q.mutedColor)
                                 }
-                                Text(y.title).font(q.ui(15 * u)).foregroundStyle(q.mutedColor).lineLimit(1)
+                                Text(y.title).font(q.writing(17 * u)).foregroundStyle(q.mutedColor).lineLimit(1)
                             }
                         }
                     }

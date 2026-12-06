@@ -552,7 +552,7 @@ private struct CommandMenuRow: View {
                     .foregroundStyle(row.destructive ? .red : lit ? q.accentColor : q.mutedColor).frame(width: 22 * z)
             }
             VStack(alignment: .leading, spacing: 1 * z) {
-                Text(row.title).font(q.isStipple ? q.ui(18 * z, weight: lit ? .medium : .regular) : q.writing(19 * z))
+                Text(row.title).font(q.writing(19 * z))
                     .foregroundStyle(ink).lineLimit(1)
                 if let detail = row.detail {
                     Text(detail).font(q.ui(12 * z)).foregroundStyle(q.mutedColor).lineLimit(1)

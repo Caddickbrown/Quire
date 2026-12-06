@@ -72,20 +72,20 @@
       "dot_s": 1.1, "dot_m": 1.8, "dot_l": 2.8, "ink_photos": "halftone", "desk": "broadsheet"
     },
     {
-      "id": "stipple", "name": "Stipple", "dark": false, "writing_font": "Inter", "display_font": "Inter",
+      "id": "stipple", "name": "Stipple", "dark": false, "writing_font": "Newsreader",
       "page": "#ECE8E2", "ground": "#E8E4DD", "chrome": "#E8E4DE", "card": "#F3F0EB",
       "ink": "#1E2829", "muted": "#5E625F", "faint": "#636763", "line": "#D3CFC8", "line2": "#E1DED8",
       "accent": "#2E3D3E", "accent_soft": "#E1DED8", "accent_ink": "#1E2829", "on_accent": "#ECE8E2",
-      "head_weight": 500, "rule_h": 1,
+      "head_weight": 400, "rule_h": 1,
       "band": "#ECE8E2", "band_ink": "#2A3637", "dither": "bayer8", "dither_dot": 2,
       "band_h": 0.56, "band_fade": 0.3, "motion": "drift", "desk": "columns"
     },
     {
-      "id": "stipple-night", "name": "Stipple Night", "dark": true, "writing_font": "Inter", "display_font": "Inter",
+      "id": "stipple-night", "name": "Stipple Night", "dark": true, "writing_font": "Newsreader",
       "page": "#1C2728", "ground": "#192223", "chrome": "#1C2728", "card": "#253131",
       "ink": "#E6E3DC", "muted": "#8E999A", "faint": "#8A9596", "line": "#2E3A3B", "line2": "#263031",
       "accent": "#E6E3DC", "accent_soft": "#253131", "accent_ink": "#E6E3DC", "on_accent": "#1C2728",
-      "head_weight": 500, "rule_h": 1,
+      "head_weight": 400, "rule_h": 1,
       "band": "#212D2E", "band_ink": "#E6E3DC", "dither": "bayer8", "dither_dot": 2,
       "band_h": 0.56, "band_fade": 0.3, "motion": "drift", "desk": "columns"
     }

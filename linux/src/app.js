@@ -39,8 +39,8 @@ const THEMES = [
   ['marathon-day', 'Marathon Day', '#E6E8E3', '#0B0C0C', '#3F5600', 800],
   ['press', 'Press', '#F2EBDA', '#1C1915', '#B5321A', 700],
   ['press-night', 'Press Night', '#14120F', '#EFE4CC', '#E8743B', 600],
-  ['stipple', 'Stipple', '#ECE8E2', '#1E2829', '#2E3D3E', 500],
-  ['stipple-night', 'Stipple Night', '#1C2728', '#E6E3DC', '#E6E3DC', 500],
+  ['stipple', 'Stipple', '#ECE8E2', '#1E2829', '#2E3D3E', 400],
+  ['stipple-night', 'Stipple Night', '#1C2728', '#E6E3DC', '#E6E3DC', 400],
 ];
 const DARK_THEMES = ['cinema', 'night', 'marathon', 'press-night', 'stipple-night'];
 // Each light theme's dark partner when "go dark with the system" is on.
@@ -3150,7 +3150,7 @@ const bandHtml = e => { const rel = isStipple() ? firstImageRel(e) : null; retur
 /** Stipple's reader line under the title: Date | Time | Words | Status; Date and Time retime the entry. */
 function detailsHtml(e) {
   const status = e.source === 'inbox' ? 'Draft' : e.source === 'split' ? `@${esc(e.split)}` : 'Filed';
-  return `<div class="details"><button data-action="retime" aria-label="Change date and time"><span class="lbl">Date</span>${fmtDayYear(e.ts)}</button><button data-action="retime" aria-label="Change date and time"><span class="lbl">Time</span>${e.ts.slice(11, 16)}</button><div><span class="lbl">Words</span>${e.words}</div><div><span class="lbl">Status</span>${status}</div></div>`;
+  return `<div class="details"><button data-action="retime" aria-label="Change date and time"><span class="lbl">Date</span>${fmtDayYear(e.ts)}</button><button data-action="retime" aria-label="Change date and time"><span class="lbl">Time</span>${e.ts.slice(11, 16)}</button><div><span class="lbl">Words</span>${e.words}</div><div><span class="lbl">Status</span><span class="word">${status}</span></div></div>`;
 }
 const bandCache = new Map();
 const reducedMotion = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };

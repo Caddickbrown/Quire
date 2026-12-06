@@ -53,7 +53,6 @@ struct ReaderScreen: View {
     private var titleFont: Font {
         if q.isMarathon { return q.display(30) }
         if q.isPress { return q.heading(31, weight: q.headFontWeight, italic: !entry.qHasTitle) }
-        if q.isStipple { return q.ui(24, weight: .medium) }
         return q.writing(34, weight: .medium, italic: !entry.qHasTitle)
     }
 
@@ -354,8 +353,7 @@ struct ReaderScreen: View {
         switch block {
         case .heading(let text, let level):
             Text(QMarkdown.inline(text, accent: q.accentColor))
-                .font(q.isStipple ? q.ui(level == 1 ? 20 : 17, weight: .medium)
-                      : q.heading(level == 1 ? 28 : 23, weight: q.isPress ? .semibold : .medium)).foregroundStyle(q.inkColor)
+                .font(q.heading(level == 1 ? 28 : 23, weight: q.isPress ? .semibold : .medium)).foregroundStyle(q.inkColor)
                 .padding(.top, 8)
         case .quote(let text):
             if q.isPress {
@@ -369,7 +367,7 @@ struct ReaderScreen: View {
                 .fixedSize(horizontal: false, vertical: true)
             } else if q.isStipple {
                 Text(QMarkdown.inline(text, accent: q.accentColor))
-                    .font(q.writing(fontSize - 3, italic: true)).foregroundStyle(q.mutedColor).lineSpacing((fontSize - 3) * 0.6)
+                    .font(q.writing(19, italic: true)).foregroundStyle(q.mutedColor).lineSpacing(6)
                     .padding(.leading, 16)
                     .overlay(alignment: .topLeading) {
                         Text("\u{201C}").font(q.ui(20)).foregroundStyle(q.mutedColor).offset(y: -4).accessibilityHidden(true)
@@ -390,11 +388,10 @@ struct ReaderScreen: View {
                 }
             }
         case .text(let text):
-            // Stipple's Inter reads smaller: 15/1.65 at the default size.
-            let size = q.isStipple ? fontSize - 3 : q.isPress ? fontSize : fontSize + 2
+            let size = q.isPress ? fontSize : fontSize + 2
             Text(QMarkdown.inline(text, accent: q.accentColor))
                 .font(q.writing(size)).foregroundStyle(q.inkColor)
-                .lineSpacing(q.isStipple ? size * 0.65 : q.isPress ? size * 0.55 : 8)
+                .lineSpacing(q.isPress ? size * 0.55 : 8)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -428,7 +425,7 @@ struct ReaderScreen: View {
             Spacer()
             if let file = entry.file { Text(file).lineLimit(1).truncationMode(.head) }
         }
-        .font(q.isStipple ? q.ui(11.5) : q.mono(11)).foregroundStyle(q.mutedColor)
+        .font(q.mono(11)).foregroundStyle(q.mutedColor)
         .padding(.top, q.isStipple ? 8 : 10)
         .overlay(alignment: .top) { if q.isStipple { QRule() } }
         .padding(.top, q.isStipple ? 4 : 0)

@@ -143,7 +143,7 @@ struct LookBackScreen: View {
                             Button { open(ref) } label: {
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(dated.item.qTitle.isEmpty ? "Untitled" : dated.item.qTitle)
-                                        .font(q.isStipple ? q.ui(13) : q.writing(20))
+                                        .font(q.writing(q.isStipple ? 17 : 20))
                                         .foregroundStyle(q.isStipple ? q.mutedColor : q.inkColor)
                                         .multilineTextAlignment(.leading)
                                     if !dated.item.qExcerpt.isEmpty && !q.isStipple {

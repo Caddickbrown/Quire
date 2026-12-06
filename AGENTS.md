@@ -257,7 +257,7 @@ legacy/             Nook and Wander, kept for reference: nothing builds from the
   so `QuireTheme.swift` (shared with the widget) never references it. The iPhone design reads colours from `themes.json`; the
   Marathon themes are a look, not a palette (`QuireTheme.isMarathon`); so are Press (`isPress`: the paper
   `QPaper`, the dot screen `QDotScreen`/`QDotRule`/`QDotDisc`, accent = ink and `spotColor` for stars and +)
-  and Stipple (`isStipple`: Inter, the details row, the dithered band and drift in `Design/QuireStipple.swift`,
+  and Stipple (`isStipple`: Quire's usual type, the details row, the dithered band and drift in `Design/QuireStipple.swift`,
   the timeline `QTimelineStop`). They are asked for by their fields, not their ids. A theme's `desk` field
   picks the monitor's layout (`Design/DeskLooks.swift`: Press's broadsheet, Stipple's three columns); without
   it the monitor keeps the usual desk. Ink-only pictures with red in them draw it in the accent through

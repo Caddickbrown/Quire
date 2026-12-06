@@ -275,11 +275,10 @@ struct ComposerScreen: View {
     /// The title's face: Newsreader Medium, or Marathon's wide display Archivo.
     private var titleFont: UIFont {
         if q.isMarathon { return QuireFont.uiArchivo(30, weight: 800, width: 125) }
-        // Press's titles are Zilla Slab; Stipple's Inter at 500.
+        // Press's titles are Zilla Slab.
         if q.isPress, let zilla = UIFont(name: q.headWeight >= 650 ? "ZillaSlab-Bold" : "ZillaSlab-SemiBold", size: 31) {
             return UIFontMetrics(forTextStyle: .body).scaledFont(for: zilla)
         }
-        if q.isStipple { return QuireFont.uiInter(26, weight: 500) }
         let base = UIFont(name: "NewsreaderRoman-Medium", size: 32) ?? .systemFont(ofSize: 32, weight: .medium)
         return UIFontMetrics(forTextStyle: .body).scaledFont(for: base)
     }

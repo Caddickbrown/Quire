@@ -68,7 +68,8 @@ struct QDetailsRow: View {
     private func cell(_ label: String, _ value: String, tappable: Bool = false) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text(label).font(q.ui(11)).foregroundStyle(q.mutedColor)
-            Text(value).font(q.ui(12.5)).foregroundStyle(q.inkColor)
+            // Figures in Plex Mono, as Quire sets times and counts.
+            Text(value).font(label == "Status" ? q.ui(12.5) : q.mono(12)).foregroundStyle(q.inkColor)
                 .underline(tappable, pattern: .dot, color: q.lineColor)
         }
         .lineLimit(1)

@@ -172,7 +172,7 @@ mod tests {
         for id in ["stipple", "stipple-night"] {
             let t = theme(id);
             assert!(t.is_stipple() && !t.is_press());
-            assert_eq!(t.writing_font, "Inter");
+            assert_eq!((t.writing_font.as_str(), t.display_font.as_deref(), t.head_weight), ("Newsreader", None, 400));
             assert_eq!(t.dither.as_deref(), Some("bayer8"));
             assert_eq!((t.dither_dot, t.band_h, t.band_fade), (Some(2.0), Some(0.56), Some(0.3)));
             assert!(rgb(t.band.as_deref().unwrap()).is_some() && rgb(t.band_ink.as_deref().unwrap()).is_some());

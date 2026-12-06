@@ -37,9 +37,9 @@ struct QuireTheme: Decodable, Identifiable, Equatable {
     let signal: String?
     let onSignal: String?
     let flag: String?
-    /// The family the writing is set in ("Newsreader", "DM Mono", "Inter").
+    /// The family the writing is set in ("Newsreader", "DM Mono").
     var writingFont: String? = nil
-    /// The headings' family when it isn't the writing's: "Zilla Slab" (Press), "Inter" (Stipple).
+    /// The headings' family when it isn't the writing's: "Zilla Slab" (Press).
     var displayFont: String? = nil
     /// Press: the paper ("fibre") laid over the page, multiplied (light) or
     /// screened (dark) at `textureOpacity`.
@@ -124,10 +124,7 @@ struct QuireTheme: Decodable, Identifiable, Equatable {
     }
 
     /// The same font is used by the native editor and its monitor mirror.
-    var editorFontName: String {
-        if isMarathon { return "ArchivoRoman-Regular" }
-        return writingFont == "Inter" ? "Inter-Regular" : "Newsreader16pt-Regular"
-    }
+    var editorFontName: String { isMarathon ? "ArchivoRoman-Regular" : "Newsreader16pt-Regular" }
     var accentInkColor: Color { Color(hex: accentInk) }
 
     var pageColor: Color { Color(hex: page) }
@@ -164,7 +161,7 @@ struct QuireTheme: Decodable, Identifiable, Equatable {
     /// dot screen (rules, quote bars, the selected row, today, pressed buttons).
     /// The spot colour (the accent) marks only stars and the new-entry +.
     var isPress: Bool { dotPitch != nil }
-    /// Stipple: Inter throughout, hairlines, a details row in the reader, the
+    /// Stipple: Quire's usual type, hairlines, a details row in the reader, the
     /// dithered picture band and the On this day timeline.
     var isStipple: Bool { band != nil }
     /// Colour for what other themes put in the accent (selected tabs, tags,
@@ -274,47 +271,6 @@ extension QuireFont {
         return .custom("ZillaSlab-\(w)\(italic ? "Italic" : "")", size: size)
     }
 
-    /// Inter, Stipple's one family: a variable font, its weight set on the
-    /// `wght` axis (the optical size follows the point size by itself).
-    static func inter(_ size: CGFloat, weight: Font.Weight = .regular, italic: Bool = false) -> Font {
-        #if canImport(UIKit)
-        return Font(uiInter(size, weight: axisValue(weight), italic: italic))
-        #elseif canImport(AppKit)
-        let wght = NSNumber(value: 2003265652)
-        let descriptor = NSFontDescriptor(fontAttributes: [
-            .name: italic ? "Inter-Italic" : "Inter-Regular",
-            .variation: [wght: axisValue(weight)],
-        ])
-        return Font(NSFont(descriptor: descriptor, size: size) ?? .systemFont(ofSize: size))
-        #else
-        return .system(size: size, weight: weight)
-        #endif
-    }
-    #if canImport(UIKit)
-    static func uiInter(_ size: CGFloat, weight: CGFloat = 400, italic: Bool = false) -> UIFont {
-        let wght = NSNumber(value: 2003265652)   // 'wght'
-        let descriptor = UIFontDescriptor(fontAttributes: [
-            .name: italic ? "Inter-Italic" : "Inter-Regular",
-            UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): [wght: weight],
-        ])
-        return UIFontMetrics.default.scaledFont(for: UIFont(descriptor: descriptor, size: size))
-    }
-    #endif
-
-    static func axisValue(_ weight: Font.Weight) -> CGFloat {
-        switch weight {
-        case .ultraLight: return 200
-        case .thin: return 100
-        case .light: return 300
-        case .medium: return 500
-        case .semibold: return 600
-        case .bold: return 700
-        case .heavy: return 800
-        case .black: return 900
-        default: return 400
-        }
-    }
-
     /// Archivo is a variable font with width and weight axes; Marathon's display
     /// face is its 125% width at weight 800.
     static func archivo(_ size: CGFloat, weight: CGFloat = 400, width: CGFloat = 100) -> Font {
@@ -342,10 +298,9 @@ extension QuireFont {
 
 /// The type of a theme: what reads as writing, as apparatus, as a readout.
 extension QuireTheme {
-    /// Writing and list titles: Newsreader, Archivo in Marathon, Inter in Stipple.
+    /// Writing and list titles: Newsreader, or Archivo in Marathon.
     func writing(_ size: CGFloat, weight: Font.Weight = .regular, italic: Bool = false) -> Font {
         if isMarathon { return QuireFont.archivo(size, weight: Self.axis(weight)) }
-        if writingFont == "Inter" { return QuireFont.inter(size, weight: weight, italic: italic) }
         return QuireFont.serif(size, weight: weight, italic: italic)
     }
     /// The weight `head_weight` asks for.
@@ -353,12 +308,11 @@ extension QuireTheme {
         headWeight >= 650 ? .bold : headWeight >= 600 ? .semibold : headWeight >= 500 ? .medium : .regular
     }
     /// Big titles and figures: Newsreader, Archivo Expanded Extra-Bold in
-    /// Marathon, Zilla Slab in Press, Inter in Stipple.
+    /// Marathon, Zilla Slab in Press.
     func display(_ size: CGFloat) -> Font {
         if isMarathon { return QuireFont.archivo(size, weight: 800, width: 125) }
         switch displayFont {
         case "Zilla Slab": return QuireFont.zilla(size, weight: headFontWeight)
-        case "Inter": return QuireFont.inter(size, weight: headFontWeight)
         default: return QuireFont.serif(size, weight: headFontWeight)
         }
     }
@@ -367,33 +321,28 @@ extension QuireTheme {
     func heading(_ size: CGFloat, weight: Font.Weight = .medium, italic: Bool = false) -> Font {
         switch displayFont {
         case "Zilla Slab": return QuireFont.zilla(size, weight: weight, italic: italic)
-        case "Inter": return QuireFont.inter(size, weight: weight, italic: italic)
         default: return writing(size, weight: weight, italic: italic)
         }
     }
-    /// "Quire" beside the mark: Newsreader italic, Zilla Slab semibold italic
-    /// in Press, Inter semibold in Stipple.
+    /// "Quire" beside the mark: Newsreader italic, or Zilla Slab semibold
+    /// italic in Press.
     func wordmark(_ size: CGFloat) -> Font {
         if isPress { return QuireFont.zilla(size * 1.12, weight: .semibold, italic: true) }
-        if isStipple { return QuireFont.inter(size * 0.7, weight: .semibold) }
         return writing(size, italic: true)
     }
-    /// Words around the writing: Plex Sans, Archivo in Marathon, Inter in Stipple.
+    /// Words around the writing: Plex Sans, or Archivo in Marathon.
     func ui(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
         if isMarathon { return QuireFont.archivo(size, weight: Self.axis(weight)) }
-        if isStipple { return QuireFont.inter(size, weight: weight) }
         return QuireFont.sans(size, weight: weight)
     }
-    /// Small tracked labels and readouts: Plex Sans, DM Mono in Marathon, Inter in Stipple.
+    /// Small tracked labels and readouts: Plex Sans, or DM Mono in Marathon.
     func label(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
         if isMarathon { return QuireFont.dmMono(size, weight: weight) }
-        if isStipple { return QuireFont.inter(size, weight: weight) }
         return QuireFont.sans(size, weight: weight)
     }
-    /// Times, counts, paths. Stipple has one family: Inter's tabular figures.
+    /// Times, counts, paths.
     func mono(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
         if isMarathon { return QuireFont.dmMono(size, weight: weight) }
-        if isStipple { return QuireFont.inter(size, weight: weight).monospacedDigit() }
         return QuireFont.mono(size, weight: weight)
     }
     /// Text that Marathon sets in capitals (titles, labels); others keep its case.

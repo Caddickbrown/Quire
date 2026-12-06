@@ -419,7 +419,7 @@ struct QSideBar: View {
             Button(action: onNew) {
                 Text(q.caps("+ New entry"))
                     .font(q.isMarathon ? q.label(11, weight: .medium) : q.isPress ? q.heading(19, weight: .semibold)
-                          : q.isStipple ? q.ui(14, weight: .medium) : q.writing(18))
+                          : q.writing(18))
                     .foregroundStyle(q.isStipple ? q.inkColor : q.spotColor)
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
@@ -596,8 +596,7 @@ struct QEntryRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(entry.qTitle.isEmpty ? AttributedString("Untitled") : QMarkdown.emphasis(entry.qTitle))
-                            .font(q.isStipple ? q.ui(15, weight: .medium)
-                                  : q.writing(19, weight: q.isMarathon ? .medium : .regular, italic: entry.qTitle.isEmpty))
+                            .font(q.writing(19, weight: q.isMarathon ? .medium : .regular, italic: entry.qTitle.isEmpty))
                             .foregroundStyle(entry.qTitle.isEmpty ? q.mutedColor : q.inkColor)
                             .lineLimit(2).multilineTextAlignment(.leading)
                         if entry.isStarred {

@@ -232,7 +232,7 @@ const almanacRead = run('renderRead(S.entries[0])');
 assert.doesNotMatch(almanacRead, /class="details"|class="sband"/, 'other themes keep the date line');
 element.dataset.theme = 'stipple';
 const stippleRead = run('renderRead(S.entries[0])');
-assert.match(stippleRead, /class="details"><button data-action="retime"[^>]*><span class="lbl">Date<\/span>[^<]+<\/button><button data-action="retime"[^>]*><span class="lbl">Time<\/span>07:42<\/button><div><span class="lbl">Words<\/span>1<\/div><div><span class="lbl">Status<\/span>Filed<\/div>/);
+assert.match(stippleRead, /class="details"><button data-action="retime"[^>]*><span class="lbl">Date<\/span>[^<]+<\/button><button data-action="retime"[^>]*><span class="lbl">Time<\/span>07:42<\/button><div><span class="lbl">Words<\/span>1<\/div><div><span class="lbl">Status<\/span><span class="word">Filed<\/span><\/div>/);
 assert.equal((stippleRead.match(/data-action="retime"/g) || []).length, 2, 'the toolbar has no date button of its own');
 assert.match(stippleRead, /class="sband" data-band="assets\/2026\/10\/lake.jpg"/, 'the band is made from the first picture');
 const stippleHome = run('renderHome()');

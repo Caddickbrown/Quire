@@ -453,7 +453,7 @@ struct TodayScreen: View {
                 Text(QDate.dayYear(date)).font(q.label(11)).foregroundStyle(q.mutedColor)
             }
             ForEach(Array(titles.enumerated()), id: \.offset) { _, title in
-                Text(title.isEmpty ? "Untitled" : title).font(q.ui(13)).foregroundStyle(q.mutedColor)
+                Text(title.isEmpty ? "Untitled" : title).font(q.writing(17)).foregroundStyle(q.mutedColor)
                     .multilineTextAlignment(.leading)
             }
         }
