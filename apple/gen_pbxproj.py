@@ -178,6 +178,7 @@ test_shared_models = ['Entry', 'JournalParser', 'Media', 'AnimatedImage', 'Searc
 uitest_swift_files = [
     ('UEditorUITests', 'UITests/EditorUITests.swift'),
     ('UMediaUITests', 'UITests/MediaUITests.swift'),
+    ('UMonitorUITests', 'UITests/MonitorUITests.swift'),
 ]
 
 # Allocate ids
