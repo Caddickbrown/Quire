@@ -504,7 +504,9 @@ struct DeskColumns: View {
             }
             node("Today", symbol: "sun.max", on: place == .today)
             node("Inbox", symbol: "tray", count: store.inboxDrafts.count, on: place == .inbox && focus == nil)
-            if place == .inbox, let f = focus {
+            if place == .inbox, let walk = browsed() {
+                kids { walkNodes(walk) }
+            } else if place == .inbox, let f = focus {
                 kids { node(f.title.isEmpty ? "Untitled" : f.title, on: true) }
             }
             group("Journal", symbol: "book")
@@ -512,11 +514,15 @@ struct DeskColumns: View {
                 ForEach(Array(shown.enumerated()), id: \.element.id) { i, month in
                     if i == 0 {
                         group(QDate.monthYear(month.id + "-01"), strong: true)
+                        if place == .journal, let walk = browsed(month: month.id) {
+                            kids { walkNodes(walk) }
+                        } else {
                         kids {
                             ForEach(month.days.flatMap { day in day.entries.reversed() }.prefix(8)) { entry in
                                 node(entry.qTitle.isEmpty ? "Untitled" : entry.qTitle,
                                      on: place == .journal && focus.map { $0.day == entry.date && $0.title == entry.qTitle } == true)
                             }
+                        }
                         }
                     } else {
                         group(QDate.monthYear(month.id + "-01"), count: month.days.reduce(0) { $0 + $1.entries.count })
@@ -529,6 +535,32 @@ struct DeskColumns: View {
         .lineLimit(1)
         .padding(.vertical, 36 * u).padding(.horizontal, 22 * u)
         .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    /// The rows of the list being arrowed through, around the selection, for the
+    /// tree: ↑/↓ walk down it as they do in the list, the selected row lit.
+    /// Before, the tree showed the Inbox's selected draft alone and a fixed eight
+    /// of the Journal's month, so the arrows seemed to do nothing there (Dan, 7 Dec).
+    /// `month` keeps to the selected row's month (the Journal's tree is by month).
+    private func browsed(month: String? = nil) -> (rows: [ExternalRow], selected: Int)? {
+        guard case .browsing(_, let rows, let selected, _, _) = content, rows.indices.contains(selected) else { return nil }
+        var indices = Array(rows.indices)
+        if let month {
+            guard rows[selected].date.hasPrefix(month) else { return nil }
+            indices = indices.filter { rows[$0].date.hasPrefix(month) }
+        }
+        guard let at = indices.firstIndex(of: selected) else { return nil }
+        // The Journal's month already lists eight; the Inbox's walk sits above it, so it is shorter.
+        let shown = month == nil ? 5 : 8
+        let start = max(0, min(at - shown / 2, indices.count - shown))
+        let window = indices[start..<min(indices.count, start + shown)]
+        return (window.map { rows[$0] }, window.firstIndex(of: selected).map { $0 - start } ?? 0)
+    }
+
+    @ViewBuilder private func walkNodes(_ walk: (rows: [ExternalRow], selected: Int)) -> some View {
+        ForEach(Array(walk.rows.enumerated()), id: \.offset) { i, row in
+            node(row.title.isEmpty ? "Untitled" : row.title, on: i == walk.selected)
+        }
     }
 
     private func node(_ title: String, symbol: String? = nil, count: Int = 0, on: Bool) -> some View {
@@ -593,8 +625,15 @@ struct DeskColumns: View {
         }
     }
 
+    /// Between the body's lines: the artboards' 1.7 line height, written and read alike.
+    private var lineGap: CGFloat { 21 * u * 0.7 }
+
+    /// The band is the page's head when there is a picture; without one the
+    /// label and title sat against the top edge (Dan, 7 Dec). They start where
+    /// Today's do, so opening an entry from Today doesn't jump.
     private func article(_ f: DeskFocus) -> some View {
-        VStack(alignment: .leading, spacing: 16 * u) {
+        let banded = f.firstPicture.flatMap { store.assetURL(forRelative: $0) } != nil
+        return VStack(alignment: .leading, spacing: 16 * u) {
             Text(label).font(q.ui(15 * u)).foregroundStyle(q.mutedColor)
             Text(f.title.isEmpty ? (f.live ? "Title" : "Untitled") : f.title)
                 .font(q.writing(40 * u))
@@ -605,19 +644,19 @@ struct DeskColumns: View {
             if f.live {
                 WritingTextEditor(text: .constant(f.text), fontRaw: q.editorFontName,
                                   size: 21 * u, textColor: q.inkColor,
-                                  lineSpacing: 21 * u * 0.7, accent: q.accentColor,
+                                  lineSpacing: lineGap, accent: q.accentColor,
                                   mirror: true, mirrorCaret: f.inTitle ? nil : f.caret)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView(showsIndicators: false) {
-                    MediaBody(text: f.text, font: q.writing(21 * u), textColor: q.inkColor, contentPadding: 0,
+                    MediaBody(text: f.text, font: q.writing(21 * u), textColor: q.inkColor, lineSpacing: lineGap, contentPadding: 0,
                               onUpdateText: nil, thumbnailSide: 2048, mediaScale: max(1, metrics.text / 20),
                               answersMenu: true)
                         .background(QScrollAttach(handle: ExternalDisplayModel.shared.pageScroll))
                 }
             }
         }
-        .padding(.top, 4 * u)
+        .padding(.top, (banded ? 4 : 60) * u)
         .frame(width: 840 * u, alignment: .topLeading)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
