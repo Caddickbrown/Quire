@@ -1024,9 +1024,14 @@ struct PhoneRoot: View {
     private func jumpToJournal(up: Bool) {
         guard tab == .today || tab == .lookBack else { return }
         path.removeAll(); tab = .journal
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            if up { KeyCommandRouter.shared.moveUp() } else { KeyCommandRouter.shared.moveDown() }
+        // The Journal registers its keys once it is on screen, which can take
+        // longer than a moment (coming back from Today): ask until it answers.
+        func select(_ tries: Int) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                if !KeyCommandRouter.shared.selectEdge(last: up), tries > 1 { select(tries - 1) }
+            }
         }
+        select(10)
     }
 }
 

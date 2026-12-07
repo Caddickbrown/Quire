@@ -302,7 +302,8 @@ legacy/             Nook and Wander, kept for reference: nothing builds from the
   through its save), then an open entry goes back to the list it came from, which keeps its selection,
   then the list goes to Today (`DeskEscape` holds the hint for each); a one-line field that must pass Esc on
   is a `QEscapingField`. The monitor's hint
-  bar (`ExternalDisplayView.hints`) must list exactly the keys that work;
+  bar (`ExternalDisplayView.hints`) must list exactly the keys that work; there is one key map for
+  every monitor theme, hidden mode included (the looks change how pages are drawn, never which keys do what);
   `ExternalTheme` loads the bundled root `themes.json`. Option-Command +/- changes
   size, T theme, P pause, H hints. Locked/paused displays never render journal text.
   The monitor theme `vscode` (hidden mode, `Design/DeskCode.swift`, monitor only) draws

@@ -524,6 +524,10 @@ private struct VSExplorer: View {
                 }
             }
         }
+        // The name alone, and which row is selected, as VS Code's own Explorer says it.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(row.name)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 

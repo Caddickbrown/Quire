@@ -249,7 +249,8 @@ private struct QKeyList: ViewModifier {
                 guard let e = selected else { return false }
                 return letter(e, k)
             },
-            letters: listKeys
+            letters: listKeys,
+            edge: { last in index = last ? entries.count - 1 : 0 }
         ))
     }
 

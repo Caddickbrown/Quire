@@ -74,6 +74,11 @@ struct QuireKeyHandlers {
     /// Keys beyond the usual letters, declared while this handler is on top and
     /// delivered through `key` (the date picker's `[ ] - =`).
     var letters: [String] = []
+    /// Select the first (false) or last (true) row outright, for the jump from
+    /// Today into the Journal. A list's own ↑/↓ act on the row the monitor
+    /// shows, which is already the first, so a move from there landed on the
+    /// second row (↓) or stayed on the first (↑).
+    var edge: ((Bool) -> Void)? = nil
 }
 
 /// Routes the app-wide key commands to whichever list is on screen. A stack
@@ -120,8 +125,15 @@ struct QuireKeyHandlers {
         return stack.last(where: { $0.active })?.handlers
     }
 
-    @discardableResult func moveUp()   -> Bool { run { $0.moveUp() } }
-    @discardableResult func moveDown() -> Bool { run { $0.moveDown() } }
+    @discardableResult func moveUp()   -> Bool { settled ? run { $0.moveUp() } : true }
+    @discardableResult func moveDown() -> Bool { settled ? run { $0.moveDown() } : true }
+
+    /// When `selectEdge` last chose a row. The arrow that jumped there can come
+    /// back as a key repeat while the Journal is still being drawn (seen in the
+    /// simulator: a second ↓ 14 ms after the jump), which would move one row on;
+    /// arrows that soon after are taken as that same press.
+    private var edgeAt = Date.distantPast
+    private var settled: Bool { Date().timeIntervalSince(edgeAt) > 0.3 }
     @discardableResult func open()      -> Bool { run { $0.open() } }
     @discardableResult func clear()     -> Bool { run { $0.clear() } }
 
@@ -143,6 +155,14 @@ struct QuireKeyHandlers {
     @discardableResult func sideways(_ delta: Int) -> Bool {
         guard let move = top?.sideways else { return false }
         move(delta)
+        return true
+    }
+
+    /// The visible list's first or last row; false while no list is on top yet.
+    @discardableResult func selectEdge(last: Bool) -> Bool {
+        guard let edge = top?.edge else { return false }
+        edge(last)
+        edgeAt = Date()
         return true
     }
 
