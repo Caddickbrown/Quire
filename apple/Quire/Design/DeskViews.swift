@@ -1003,18 +1003,23 @@ private struct DeskEntry: View {
         }
     }
 
+    /// Between the body's lines, the same written and read: a read page that
+    /// set its lines tighter than the editor did made an edit look like it had
+    /// lost the entry's spacing.
+    private var lineGap: CGFloat { metrics.text * 0.3 }
+
     @ViewBuilder private var bodyText: some View {
         if live {
             WritingTextEditor(text: .constant(text), fontRaw: q.editorFontName,
                               size: metrics.text, textColor: q.inkColor,
-                              lineSpacing: metrics.text * 0.3, accent: q.accentColor,
+                              lineSpacing: lineGap, accent: q.accentColor,
                               mirror: true, mirrorCaret: inTitle ? nil : caret)
         } else {
             ScrollView {
                 // Photos through the downsampling cache, no larger than a monitor
                 // shows: a full-size decode of each one, on the main thread and
                 // again whenever the page was redrawn, held the monitor up.
-                MediaBody(text: text, font: q.writing(metrics.text), textColor: q.inkColor, contentPadding: 0,
+                MediaBody(text: text, font: q.writing(metrics.text), textColor: q.inkColor, lineSpacing: lineGap, contentPadding: 0,
                           onUpdateText: nil, thumbnailSide: 2048, mediaScale: max(1, metrics.text / 20),
                           answersMenu: true)
                     .background(QScrollAttach(handle: ExternalDisplayModel.shared.pageScroll))

@@ -253,15 +253,26 @@ private struct QKeyList: ViewModifier {
         ))
     }
 
+    /// The row the keys act on: the host's selection, or, with a monitor showing
+    /// the list, the first row, which `publish` puts on the monitor as selected
+    /// before the selection has been adopted. Without this the monitor said
+    /// "1 of 5" while nothing was selected, so the first ↓ only adopted that row
+    /// and seemed to do nothing, and ↩ and the letters did nothing at all.
+    private var current: Int? {
+        if let index { return index }
+        return selectsAutomatically && !entries.isEmpty ? 0 : nil
+    }
+
     private var selected: Entry? {
-        guard let i = index, entries.indices.contains(i) else { return nil }
+        guard let i = current, entries.indices.contains(i) else { return nil }
         return entries[i]
     }
 
     private func move(_ delta: Int) {
         guard !entries.isEmpty else { return }
-        // The first press adopts the top (or bottom) rather than jumping to row 2.
-        guard let current = index else { index = delta > 0 ? 0 : entries.count - 1; return }
+        // On a phone with no monitor, the first press adopts the top (or bottom)
+        // rather than jumping to row 2.
+        guard let current else { index = delta > 0 ? 0 : entries.count - 1; return }
         index = min(max(current + delta, 0), entries.count - 1)
     }
 

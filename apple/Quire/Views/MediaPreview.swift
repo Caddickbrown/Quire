@@ -76,6 +76,11 @@ struct MediaBody: View {
     let text: String
     let font: Font
     let textColor: Color
+    /// Extra space between lines, as the editor's `lineSpacing`. A page that
+    /// shows the same body in an editor while it is written (the monitor) passes
+    /// the editor's figure, so the text keeps its lines when the edit ends; with
+    /// none, a wrapped paragraph's lines all but touched.
+    var lineSpacing: CGFloat = 0
     /// Inset around the rendered body. Defaults to the app's writing gutter, so
     /// Preview lines up with the composer and the entry editor instead of
     /// shifting the text sideways when you toggle modes. The external display
@@ -258,6 +263,7 @@ struct MediaBody: View {
             .accessibilityValue(done ? "Done" : "Not done")
             Text(markdown(label))
                 .font(font)
+                .lineSpacing(lineSpacing)
                 .strikethrough(done, color: .secondary)
                 .foregroundStyle(done ? AnyShapeStyle(.secondary) : AnyShapeStyle(textColor))
         }
@@ -267,6 +273,7 @@ struct MediaBody: View {
     private func plainRun(_ t: String) -> some View {
         let run = Text(markdown(t))
             .font(font)
+            .lineSpacing(lineSpacing)
             .foregroundStyle(textColor)
             .frame(maxWidth: .infinity, alignment: .leading)
         if selectableText { run.textSelection(.enabled) } else { run }
