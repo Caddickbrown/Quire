@@ -3,6 +3,7 @@
 //! with muted labels, in the same order on every screen.
 
 use crate::app::{day_label, noun, App, Hit, Modal, Pick, Screen};
+use crate::editor::Pos;
 use crate::md;
 use crate::theme::{Look, Palette};
 use quire_core::stats;
@@ -66,8 +67,10 @@ pub fn draw(f: &mut Frame, app: &mut App) {
             masthead(f, app, head, &p, "inbox  ·  review", right);
             rule(f, rule_row, &p);
             browse(f, body, app);
-            if !filter_hint(f, app, hint_row, &p) {
-                hints(f, app, hint_row, &p, &[("←→", "columns"), ("f", "file"), ("e", "edit"), ("*", "star"), ("t", "date & time"), ("d", "delete"), ("/", "filter"), ("space", "read on")], &[("?", "keys"), ("esc", "back")], None);
+            if app.read_selection().is_some() {
+                hints(f, app, hint_row, &p, &[("y", "copy"), ("⇧ arrows", "more or less"), ("^a", "all")], &[("?", "keys"), ("esc", "clear")], None);
+            } else if !filter_hint(f, app, hint_row, &p) {
+                hints(f, app, hint_row, &p, &[("←→", "columns"), ("f", "file"), ("e", "edit"), ("*", "star"), ("t", "date & time"), ("d", "delete"), ("/", "filter"), ("space", "read on"), ("⇧←→", "select")], &[("?", "keys"), ("esc", "back")], None);
             }
         }
         Screen::Browse => {
@@ -79,8 +82,10 @@ pub fn draw(f: &mut Frame, app: &mut App) {
             masthead(f, app, head, &p, &crumb, picker_line(app));
             rule(f, rule_row, &p);
             browse(f, body, app);
-            if !filter_hint(f, app, hint_row, &p) {
-                hints(f, app, hint_row, &p, &[("↵", "open"), ("← →", "columns"), ("↑↓", "move"), ("space", "read on"), ("/", "filter"), ("s", "journal"), ("u", "to inbox"), ("r", "random")], &[("?", "keys"), ("esc", "back")], None);
+            if app.read_selection().is_some() {
+                hints(f, app, hint_row, &p, &[("y", "copy"), ("⇧ arrows", "more or less"), ("^a", "all")], &[("?", "keys"), ("esc", "clear")], None);
+            } else if !filter_hint(f, app, hint_row, &p) {
+                hints(f, app, hint_row, &p, &[("↵", "open"), ("← →", "columns"), ("↑↓", "move"), ("space", "read on"), ("/", "filter"), ("s", "journal"), ("u", "to inbox"), ("r", "random"), ("⇧←→", "select")], &[("?", "keys"), ("esc", "back")], None);
             }
         }
         Screen::Write => {
@@ -94,7 +99,11 @@ pub fn draw(f: &mut Frame, app: &mut App) {
             rule(f, rule_row, &p);
             write(f, Rect::new(inner.x, 3, inner.width, area.height.saturating_sub(6)), app);
             if app.modal.is_none() {
-                hints(f, app, hint_row, &p, &[("^j", "file"), ("^s", "save"), ("^t", "date & time"), ("^f", "focus"), ("^p", "prompt"), ("^o", "timer"), ("^b ^g", "bold · code"), ("↵↵", "ends a list")], &[("F1", "keys"), ("esc", "back")], None);
+                if app.draft.as_ref().is_some_and(|d| d.ed.has_selection()) {
+                    hints(f, app, hint_row, &p, &[("^c", "copy"), ("^x", "cut"), ("⌫", "delete"), ("type", "replaces it"), ("⇧ arrows", "more or less")], &[("F1", "keys"), ("esc", "clear")], None);
+                } else {
+                    hints(f, app, hint_row, &p, &[("^j", "file"), ("^s", "save"), ("^t", "date & time"), ("^f", "focus"), ("^p", "prompt"), ("^o", "timer"), ("^b ^g", "bold · code"), ("↵↵", "ends a list"), ("⇧←→", "select")], &[("F1", "keys"), ("esc", "back")], None);
+                }
             }
         }
         Screen::LookBack => {
@@ -815,6 +824,9 @@ fn browse(f: &mut Frame, r: Rect, app: &App) {
     let mut lines: Vec<Line> = Vec::new();
     // Which entry each line belongs to, for clicks.
     let mut owner: Vec<usize> = Vec::new();
+    // The body rows among the lines, for selecting with the mouse.
+    let mut body_at: Vec<Option<(usize, BodyRow)>> = Vec::new();
+    app.read_width.set(pw as usize);
     let mut sel_line = 0usize;
     for (i, e) in es.iter().enumerate() {
         let active = i == nav.ei;
@@ -862,24 +874,34 @@ fn browse(f: &mut Frame, r: Rect, app: &App) {
         }
         lines.push(Line::from(""));
         // As written: a line kept on disk with a guarding backslash reads without it.
-        for line in unguard_body(&e.body).split('\n') {
+        let text = unguard_body(&e.body);
+        let body: Vec<&str> = text.split('\n').collect();
+        // The selection is in the selected entry only, in the body's own text.
+        let sel = if active { app.read_selection() } else { None };
+        for br in body_rows(&body, pw as usize) {
+            let src: Vec<char> = body[br.line].chars().collect();
             // A quote keeps its mark (and its theme's bar) on every line it wraps to.
-            let quote = line.strip_prefix("> ");
-            let segs = match quote {
-                Some(q) => wrap_text(q, (pw as usize).saturating_sub(10)).into_iter().map(|s| format!("> {s}")).collect(),
-                None => wrap_text(line, (pw as usize).saturating_sub(8)),
-            };
-            for (k, seg) in segs.into_iter().enumerate() {
-                let mut l = md::style_line(&seg, p, false);
-                // Stipple's “ opens a quote once; Press's bar runs down every line.
-                if k > 0 && p.look == Look::Stipple {
-                    if let Some(first) = l.spans.first_mut() {
-                        first.content = first.content.replacen('“', " ", 1).into();
-                    }
-                }
-                l.spans.insert(0, Span::styled("       ", p.ink()));
-                lines.push(l);
+            let mut seg: String = if br.prefix > 0 { "> ".to_string() } else { String::new() };
+            seg.extend(src[br.start.min(src.len())..br.end.min(src.len())].iter());
+            let mut chars = md::style_chars(&seg, p, false);
+            md::quote_glyphs(&mut chars, p);
+            // Stipple's “ opens a quote once; Press's bar runs down every line.
+            if br.prefix > 0 && p.look == Look::Stipple && chars.first().map(|c| c.0) == Some('“') {
+                chars[0].0 = ' ';
             }
+            for (j, c) in chars.iter_mut().enumerate() {
+                if j >= br.prefix && selected(sel, br.line, br.start + j - br.prefix) {
+                    c.1 = p.selection(c.1);
+                }
+            }
+            if br.last && break_selected(sel, br.line, src.len()) {
+                chars.push((' ', p.selection(p.ink())));
+            }
+            let mut l = md::spans_of(&chars);
+            l.spans.insert(0, Span::styled("       ", p.ink()));
+            lines.push(l);
+            body_at.resize(lines.len() - 1, None);
+            body_at.push(Some((i, br)));
         }
         lines.push(Line::from(""));
         let mut meta = if p.look == Look::Stipple {
@@ -911,6 +933,9 @@ fn browse(f: &mut Frame, r: Rect, app: &App) {
     app.hit(Rect::new(x, r.y, pw, h), Hit::Column(3));
     for (k, i) in owner.iter().skip(start).take(avail).enumerate() {
         app.hit(Rect::new(x, r.y + 2 + k as u16, pw, 1), Hit::Item(3, *i));
+        if let Some(Some((i, br))) = body_at.get(start + k) {
+            app.hit(Rect::new(x, r.y + 2 + k as u16, pw, 1), Hit::Read(*i, *br, x + 7));
+        }
     }
     let shown: Vec<Line> = lines.into_iter().skip(start).take(avail).collect();
     put_lines(f, Rect::new(x, r.y + 2, pw, avail as u16), shown);
@@ -954,6 +979,75 @@ fn wrap_text(line: &str, width: usize) -> Vec<String> {
     out
 }
 
+/// Where each row `wrap_text` makes of `line` sits in it: char ranges
+/// `[start, end)`. Every row is a run of the line as written; the spaces a
+/// wrap drops (at a break, or leading the line) fall between rows.
+pub fn wrap_ranges(line: &str, width: usize) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    let mut at = 0usize; // bytes
+    for seg in wrap_text(line, width) {
+        let from = if seg.is_empty() { None } else { line[at..].find(seg.as_str()).map(|i| at + i) };
+        let start_b = from.unwrap_or_else(|| at + line[at..].len() - line[at..].trim_start_matches(' ').len());
+        let end_b = start_b + seg.len();
+        let start = line[..start_b].chars().count();
+        out.push((start, start + seg.chars().count()));
+        at = end_b.min(line.len());
+    }
+    out
+}
+
+/// One row of an entry's body as the reading pane draws it: chars
+/// `[start, end)` of body line `line`, after `prefix` cells that are not in
+/// the text (the `> ` repeated on a quote's later rows).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BodyRow {
+    pub line: usize,
+    pub start: usize,
+    pub end: usize,
+    pub prefix: usize,
+    /// The line's last row: a selection running on past it takes its break.
+    pub last: bool,
+}
+
+/// The rows of an entry's body (its lines as `unguard_body` gives them) in
+/// a reading pane `pane` cells wide, wrapped as they are drawn.
+pub fn body_rows<S: AsRef<str>>(lines: &[S], pane: usize) -> Vec<BodyRow> {
+    let mut out = Vec::new();
+    for (n, line) in lines.iter().enumerate() {
+        let line = line.as_ref();
+        let first = out.len();
+        match line.strip_prefix("> ") {
+            Some(q) => {
+                for (k, (a, b)) in wrap_ranges(q, pane.saturating_sub(10)).into_iter().enumerate() {
+                    // The first row's `> ` is the line's own; later ones repeat it.
+                    let (start, prefix) = if k == 0 { (0, 0) } else { (a + 2, 2) };
+                    out.push(BodyRow { line: n, start, end: b + 2, prefix, last: false });
+                }
+            }
+            None => {
+                for (a, b) in wrap_ranges(line, pane.saturating_sub(8)) {
+                    out.push(BodyRow { line: n, start: a, end: b, prefix: 0, last: false });
+                }
+            }
+        }
+        if let Some(r) = out[first..].last_mut() {
+            r.last = true;
+        }
+    }
+    out
+}
+
+/// Is char `col` of `line` inside the selection `sel` (start, end)?
+fn selected(sel: Option<(Pos, Pos)>, line: usize, col: usize) -> bool {
+    sel.is_some_and(|(a, b)| (line, col) >= a && (line, col) < b)
+}
+
+/// A selection that runs on past the end of `line` takes its line break:
+/// drawn as one reversed cell after the line's last row.
+fn break_selected(sel: Option<(Pos, Pos)>, line: usize, len: usize) -> bool {
+    sel.is_some_and(|(a, b)| (line, len) >= a && line < b.0)
+}
+
 fn write(f: &mut Frame, r: Rect, app: &mut App) {
     let p = app.pal.clone();
     let width = app.editor_width();
@@ -973,6 +1067,7 @@ fn write(f: &mut Frame, r: Rect, app: &mut App) {
     let (pa, pb) = d.ed.paragraph();
     let caret_vi = d.ed.visual_index(&rows);
     let caret_row = caret_vi.and_then(|v| rows.get(v)).map(|r| r.row);
+    let sel = d.ed.selection();
     let mut caret_pos: Option<(u16, u16)> = None;
     let mut line_after_title: Option<u16> = None;
     for (y, (vi, vr)) in (r.y..).zip(rows.iter().enumerate().skip(d.ed.scroll).take(text_h)) {
@@ -990,13 +1085,23 @@ fn write(f: &mut Frame, r: Rect, app: &mut App) {
             st
         };
         // A tab already in an entry is one cell (the terminal would draw none).
-        let seg: Vec<(char, Style)> = styled.into_iter().skip(vr.start).take(vr.end - vr.start).map(|(c, st)| (if c.is_control() { ' ' } else { c }, st)).collect();
+        let mut seg: Vec<(char, Style)> = styled.into_iter().skip(vr.start).take(vr.end - vr.start).map(|(c, st)| (if c.is_control() { ' ' } else { c }, st)).collect();
+        let last = rows.get(vi + 1).is_none_or(|n| n.row != vr.row);
+        // The selection, in reverse video: it reads in every theme and in a
+        // 16-colour terminal, whatever the colours are.
+        for (j, c) in seg.iter_mut().enumerate() {
+            if selected(sel, vr.row, vr.start + j) {
+                c.1 = p.selection(c.1);
+            }
+        }
+        if last && break_selected(sel, vr.row, chars.len()) {
+            seg.push((' ', p.selection(p.ink())));
+        }
         let mut l = md::spans_of(&seg);
         if vr.row == 0 && chars.is_empty() && caret_vi != Some(vi) {
             l = Line::from(Span::styled("Title — or leave it, and the first line will do", p.faint()));
         }
         put(f, Rect::new(left, y, width as u16, 1), l);
-        let last = rows.get(vi + 1).is_none_or(|n| n.row != vr.row);
         hits.push((Rect::new(r.x, y, r.width, 1), Hit::Text(*vr, left, last)));
         if Some(vi) == caret_vi {
             let x = d.ed.visual_x(vr) as u16;
@@ -1289,15 +1394,18 @@ fn help_overlay(f: &mut Frame, area: Rect, app: &App) {
     let p = &app.pal;
     let rows: Vec<(&str, &str)> = match app.screen {
         Screen::Today => vec![("n", "new draft"), ("↵", "write from the prompt"), ("p", "another prompt"), ("i", "inbox"), ("j", "journal"), ("l", "look back"), ("/", "search"), ("r", "a random entry"), (",", "settings"), ("q", "quit")],
-        Screen::Inbox => vec![("← →", "year · month · day · drafts (also h)"), ("↑ ↓", "move (also k)"), ("↵", "the next column, then edit the draft"), ("space", "read on down a long draft · PgUp back"), ("f", "file the marked draft"), ("e", "edit it"), ("/", "filter the column: ↑ ↓ ↵ esc"), ("*", "star"), ("t", "change its date and time"), ("d", "delete"), ("n", "new draft"), ("j l , r", "journal · look back · settings · random"), ("esc  q", "back")],
-        Screen::Browse => vec![("← →", "year · month · day · entries (also h)"), ("↑ ↓", "move (also k)"), ("e  ↵", "open (edit) the entry"), ("space", "read on down a long entry · PgUp back"), ("/", "filter the column: ↑ ↓ ↵ esc"), ("s", "main · split journals · all"), ("u", "return to the inbox"), ("*", "star"), ("t", "date and time"), ("d", "delete"), ("r", "random"), ("n", "new draft"), ("i l ,", "inbox · look back · settings"), ("esc  q", "back")],
-        Screen::Write => vec![("^j", "file to its day (or split journal)"), ("^s", "save now (it autosaves)"), ("^t", "date and time"), ("^f", "focus: dim all but this paragraph"), ("^p", "insert a prompt"), ("^o", "timer: start · pause · resume"), ("alt-o", "reset the timer"), ("^b ^g", "bold · code on the word"), ("^i", "italic, where the terminal can tell it from ↹"), ("@", "tags: ↑ ↓ choose, ↹ or ↵ takes, esc closes"), ("↹  ⇧↹", "indent · outdent a list item"), ("↵ ↵", "an empty item ends the list"), ("^w ^a ^e", "delete a word · start · end of the line"), ("alt-← →", "a word left · right (also ^← ^→)"), ("^v", "paste; a clipboard image is attached"), ("drop", "a photo or video on the window attaches it"), ("^d", "undo this visit's changes (new draft: delete)"), ("^k", "save refused: keep yours as a new draft"), ("esc", "back (saved)"), ("^c", "quit (saved; twice if a save fails)")],
+        Screen::Inbox => vec![("← →", "year · month · day · drafts (also h)"), ("↑ ↓", "move (also k)"), ("↵", "the next column, then edit the draft"), ("space", "read on down a long draft · PgUp back"), ("f", "file the marked draft"), ("e", "edit it"), ("/", "filter the column: ↑ ↓ ↵ esc"), ("*", "star"), ("t", "change its date and time"), ("d", "delete"), ("⇧ arrows", "select text in it; ^⇧/alt-⇧ ← → a word"), ("^a  y", "select all · copy (^c too)"), ("mouse", "drag selects; 2 clicks a word, 3 a line"), ("n", "new draft"), ("j l , r", "journal · look back · settings · random"), ("esc  q", "clear the selection, then back")],
+        Screen::Browse => vec![("← →", "year · month · day · entries (also h)"), ("↑ ↓", "move (also k)"), ("e  ↵", "open (edit) the entry"), ("space", "read on down a long entry · PgUp back"), ("/", "filter the column: ↑ ↓ ↵ esc"), ("s", "main · split journals · all"), ("u", "return to the inbox"), ("*", "star"), ("t", "date and time"), ("d", "delete"), ("⇧ arrows", "select text in it; ^⇧/alt-⇧ ← → a word"), ("^a  y", "select all · copy (^c too)"), ("mouse", "drag selects; 2 clicks a word, 3 a line"), ("r", "random"), ("n", "new draft"), ("i l ,", "inbox · look back · settings"), ("esc  q", "clear the selection, then back")],
+        Screen::Write => vec![("^j", "file to its day (or split journal)"), ("^s", "save now (it autosaves)"), ("^t", "date and time"), ("^f", "focus: dim all but this paragraph"), ("^p", "insert a prompt"), ("^o", "timer: start · pause · resume"), ("alt-o", "reset the timer"), ("^b ^g", "bold · code on the word"), ("^i", "italic, where the terminal can tell it from ↹"), ("@", "tags: ↑ ↓ choose, ↹ or ↵ takes, esc closes"), ("↹  ⇧↹", "indent · outdent a list item"), ("↵ ↵", "an empty item ends the list"), ("^w ^a ^e", "delete a word · start · end of the line"), ("alt-← →", "a word left · right (also ^← ^→)"), ("⇧ arrows", "select; ^⇧/alt-⇧ ← → a word; alt-a all"), ("^c ^x", "copy · cut (^c, nothing selected: quit)"), ("^v", "paste; a clipboard image is attached"), ("drop", "a photo or video on the window attaches it"), ("^d", "undo this visit's changes (new draft: delete)"), ("^k", "save refused: keep yours as a new draft"), ("esc", "clear the selection, else back (saved)"), ("^c", "quit (saved; twice if a save fails)")],
         Screen::LookBack => vec![("← →", "earlier · later year"), ("n", "new draft"), ("i j", "inbox · journal"), ("/ , r", "search · settings · random"), ("esc  q", "back")],
         Screen::Settings => vec![("↑ ↓", "choose a setting (also k j)"), ("← →", "change it (also h l)"), ("↵  space", "the next value, or do it"), ("esc  q", "back")],
         Screen::Search => vec![("type", "to search"), ("↑ ↓", "results"), ("↵", "open"), ("^w ^u", "take back a word · the whole query"), ("esc", "clear, then back")],
     };
     let mut rows = rows;
-    rows.push(("F2", if app.mouse { "mouse off (lets the terminal select)" } else { "mouse on: click, scroll" }));
+    rows.push(("F2", if app.mouse { "mouse off (lets the terminal select)" } else { "mouse on: click, scroll, drag to select" }));
+    if matches!(app.screen, Screen::Write | Screen::Browse | Screen::Inbox) {
+        rows.push(("copies", "OSC 52; tmux needs set -g set-clipboard on"));
+    }
     let w = 56u16.min(area.width - 4);
     let h = (rows.len() as u16 + 4).min(area.height);
     let x = (area.width - w) / 2;
@@ -1353,6 +1461,145 @@ mod tests {
         terminal.draw(|frame| draw(frame, app)).unwrap();
         let buffer = terminal.backend().buffer();
         (0..h).map(|y| (0..w).map(|x| buffer[(x, y)].symbol()).collect::<String>()).collect()
+    }
+
+    /// Each run of reverse-video cells on the screen, row by row.
+    fn reversed_runs(app: &mut App, w: u16, h: u16) -> Vec<String> {
+        let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
+        terminal.draw(|frame| draw(frame, app)).unwrap();
+        let buffer = terminal.backend().buffer();
+        let mut runs = Vec::new();
+        for y in 0..h {
+            let mut cur = String::new();
+            for x in 0..w {
+                let c = &buffer[(x, y)];
+                if c.modifier.contains(Modifier::REVERSED) {
+                    cur.push_str(c.symbol());
+                } else if !cur.is_empty() {
+                    runs.push(std::mem::take(&mut cur));
+                }
+            }
+            if !cur.is_empty() {
+                runs.push(cur);
+            }
+        }
+        runs
+    }
+
+    /// The cell where `needle` is drawn.
+    fn cell_of(rows: &[String], needle: &str) -> (u16, u16) {
+        for (y, row) in rows.iter().enumerate() {
+            if let Some(i) = row.find(needle) {
+                return (row[..i].chars().count() as u16, y as u16);
+            }
+        }
+        panic!("{needle:?} is not on screen:\n{}", rows.join("\n"));
+    }
+
+    fn mouse(app: &mut App, kind: crossterm::event::MouseEventKind, (x, y): (u16, u16)) {
+        app.handle_mouse(crossterm::event::MouseEvent { kind, column: x, row: y, modifiers: KeyModifiers::NONE });
+    }
+
+    #[test]
+    fn the_composer_draws_its_selection_in_reverse_across_the_wrap() {
+        let temp = tempfile::tempdir().unwrap();
+        let body: Vec<String> = (1..=20).map(|i| format!("w{i:02}")).collect();
+        for theme in ["almanac", "press", "stipple-night"] {
+            let mut app = App::new(Journal::open(temp.path()), Settings::default(), vec![], theme);
+            app.start_draft("t", &body.join(" "));
+            let d = app.draft.as_mut().unwrap();
+            // "w17 w18 w19": the wrap (72 cells at 80 columns) falls after "w18 ".
+            d.ed.select_range(2, 64, 75);
+            assert_eq!(d.ed.selected_text().unwrap(), "w17 w18 w19");
+            let runs = reversed_runs(&mut app, 80, 24);
+            assert_eq!(runs, vec!["w17 w18 ".to_string(), "w19".to_string()], "{theme}");
+            // Esc clears it, and the composer stays.
+            app.handle_key(KeyEvent::from(KeyCode::Esc));
+            assert!(reversed_runs(&mut app, 80, 24).is_empty());
+            assert_eq!(app.screen, Screen::Write);
+        }
+    }
+
+    #[test]
+    fn the_composer_selects_with_a_drag_and_double_and_triple_clicks() {
+        use crossterm::event::{MouseButton, MouseEventKind};
+        let temp = tempfile::tempdir().unwrap();
+        let mut app = App::new(Journal::open(temp.path()), Settings::default(), vec![], "almanac");
+        app.start_draft("Title", "one two three four");
+        let rows = screen(&mut app, 80, 24);
+        let (x, y) = cell_of(&rows, "two");
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), (x, y));
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), (x + 7, y));
+        assert_eq!(app.draft.as_ref().unwrap().ed.selected_text().as_deref(), Some("two thr"));
+        assert_eq!(reversed_runs(&mut app, 80, 24), vec!["two thr".to_string()]);
+        let (x, y) = cell_of(&rows, "four");
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), (x + 1, y));
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), (x + 1, y));
+        assert_eq!(app.draft.as_ref().unwrap().ed.selected_text().as_deref(), Some("four"));
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), (x + 1, y));
+        assert_eq!(app.draft.as_ref().unwrap().ed.selected_text().as_deref(), Some("one two three four"));
+        // Typing replaces it.
+        app.handle_key(KeyEvent::from(KeyCode::Char('Z')));
+        assert_eq!(app.draft.as_ref().unwrap().ed.lines[2], "Z");
+    }
+
+    /// The reading pane: a drag selects across the rows as they are wrapped,
+    /// in reverse video, and what is selected is the entry's own text.
+    #[test]
+    fn an_entry_selects_by_mouse_across_its_wrapped_rows() {
+        use crossterm::event::{MouseButton, MouseEventKind};
+        let temp = tempfile::tempdir().unwrap();
+        let line = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega";
+        write_file(temp.path(), "journal/2026/10/10.md", &format!("[2026-10-10 08:00:00] Walk\n{line}\n\n> a quote that is long enough to wrap onto a second row of the pane\n"));
+        let mut app = App::new(Journal::open(temp.path()), Settings::default(), vec![], "almanac");
+        app.screen = Screen::Browse;
+        app.browse.col = 3;
+        let (w, h) = (100u16, 30u16);
+        let rows = screen(&mut app, w, h);
+        let (gy, sy) = (cell_of(&rows, "gamma").1, cell_of(&rows, "sigma").1);
+        assert!(sy > gy, "the line wraps between the two words:\n{}", rows.join("\n"));
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), cell_of(&rows, "gamma"));
+        mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), cell_of(&rows, "sigma"));
+        let want = &line[line.find("gamma").unwrap()..line.find("sigma").unwrap()];
+        assert_eq!(app.read_selected_text().as_deref(), Some(want), "the source text, not the wrapped rows");
+        let runs = reversed_runs(&mut app, w, h);
+        assert!(runs.iter().any(|r| r.starts_with("gamma")), "{runs:?}");
+        assert!(!runs.iter().any(|r| r.contains("sigma") || r.contains("beta")), "{runs:?}");
+        assert!(runs.iter().filter(|r| !r.contains("Walk")).count() >= 2, "one run per wrapped row: {runs:?}");
+        // `y` copies exactly that.
+        app.handle_key(KeyEvent::from(KeyCode::Char('y')));
+        assert_eq!(app.last_copy.as_deref(), Some(want));
+        // Two clicks take a word; three the line; on a quote's later row too.
+        let at = cell_of(&rows, "theta");
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), (at.0 + 2, at.1));
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), (at.0 + 2, at.1));
+        assert_eq!(app.read_selected_text().as_deref(), Some("theta"));
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), (at.0 + 2, at.1));
+        assert_eq!(app.read_selected_text().as_deref(), Some(line));
+        let at = cell_of(&rows, "pane");
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), (at.0 + 1, at.1 + 5));
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), (at.0 + 1, at.1));
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), (at.0 + 1, at.1));
+        assert_eq!(app.read_selected_text().as_deref(), Some("pane"));
+        // The hint bar says what can be done with it; Esc clears it first.
+        let rows = screen(&mut app, w, h);
+        assert!(rows[h as usize - 1].contains("y copy") && rows[h as usize - 1].contains("esc clear"), "{:?}", rows[h as usize - 1]);
+        app.handle_key(KeyEvent::from(KeyCode::Esc));
+        assert_eq!((app.screen, app.read_selection()), (Screen::Browse, None));
+        assert!(reversed_runs(&mut app, w, h).iter().all(|r| r.contains("Walk")), "only the focused title row is reversed");
+    }
+
+    #[test]
+    fn wrap_ranges_name_where_each_wrapped_row_sits_in_the_line() {
+        for (line, width) in [("aaaa bbbb cccc dddd", 10), ("  lead  and   gaps between words here", 8), ("averyveryverylongwordthatsplits and more", 8), ("", 10), ("日本語のテキスト と 漢字", 8)] {
+            let segs = wrap_text(line, width);
+            let ranges = wrap_ranges(line, width);
+            assert_eq!(segs.len(), ranges.len(), "{line:?}");
+            let chars: Vec<char> = line.chars().collect();
+            for (seg, (a, b)) in segs.iter().zip(&ranges) {
+                assert_eq!(&chars[*a..*b].iter().collect::<String>(), seg, "{line:?}");
+            }
+        }
     }
 
     fn write_file(root: &std::path::Path, rel: &str, text: &str) {
@@ -1479,9 +1726,9 @@ mod tests {
         // Every label a hint row can end on, per screen.
         let labels: [(Screen, &[&str]); 6] = [
             (Screen::Today, &["new", "inbox 1", "journal", "search", "random", "look back", "settings"]),
-            (Screen::Inbox, &["columns", "file", "edit", "star", "date & time", "delete", "filter", "read on"]),
-            (Screen::Browse, &["open", "columns", "move", "read on", "filter", "journal", "to inbox", "random"]),
-            (Screen::Write, &["file", "save", "date & time", "focus", "prompt", "timer", "bold · code", "ends a list"]),
+            (Screen::Inbox, &["columns", "file", "edit", "star", "date & time", "delete", "filter", "read on", "select"]),
+            (Screen::Browse, &["open", "columns", "move", "read on", "filter", "journal", "to inbox", "random", "select"]),
+            (Screen::Write, &["file", "save", "date & time", "focus", "prompt", "timer", "bold · code", "ends a list", "select"]),
             (Screen::LookBack, &["year", "journal", "inbox", "new"]),
             (Screen::Settings, &["change", "choose"]),
         ];

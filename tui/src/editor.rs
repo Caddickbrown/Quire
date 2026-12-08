@@ -74,6 +74,56 @@ pub struct Editor {
     pub dirty: bool,
     pub last_edit: Instant,
     want_col: Option<usize>,
+    /// Where a selection started: (row, char col). The selection runs from
+    /// here to the caret; `None`, or the caret's own place, is no selection.
+    pub anchor: Option<(usize, usize)>,
+}
+
+/// A place in some lines of text: (line, char col).
+pub type Pos = (usize, usize);
+
+/// The text between two places, as the lines hold it: source lines joined
+/// with `\n`, never the wrapped rows they are drawn in. Places past the text
+/// are taken as its end.
+pub fn text_between<S: AsRef<str>>(lines: &[S], a: Pos, b: Pos) -> String {
+    let (a, b) = if a <= b { (a, b) } else { (b, a) };
+    let mut out = String::new();
+    for (row, line) in lines.iter().enumerate().take(b.0 + 1).skip(a.0) {
+        let line = line.as_ref();
+        let from = if row == a.0 { a.1 } else { 0 };
+        let to = if row == b.0 { b.1 } else { usize::MAX };
+        if row > a.0 {
+            out.push('\n');
+        }
+        out.extend(line.chars().skip(from).take(to.saturating_sub(from)));
+    }
+    out
+}
+
+/// The word around char `col` for a double-click: a run of letters, digits,
+/// `_` and inner apostrophes; a single other mark; nothing on a space.
+pub fn word_span(line: &str, col: usize) -> Option<(usize, usize)> {
+    let chars: Vec<char> = line.chars().collect();
+    if chars.is_empty() {
+        return None;
+    }
+    let i = col.min(chars.len() - 1);
+    let wordy = |c: char| c.is_alphanumeric() || c == '_';
+    let inner = |k: usize| (chars[k] == '\'' || chars[k] == '’') && k > 0 && k + 1 < chars.len() && wordy(chars[k - 1]) && wordy(chars[k + 1]);
+    if chars[i].is_whitespace() {
+        return None;
+    }
+    if !wordy(chars[i]) && !inner(i) {
+        return Some((i, i + 1));
+    }
+    let (mut a, mut b) = (i, i + 1);
+    while a > 0 && (wordy(chars[a - 1]) || inner(a - 1)) {
+        a -= 1;
+    }
+    while b < chars.len() && (wordy(chars[b]) || inner(b)) {
+        b += 1;
+    }
+    Some((a, b))
 }
 
 /// One screen row of a wrapped line: chars `[start, end)` of `row`.
@@ -91,7 +141,99 @@ impl Editor {
             lines.push(String::new());
             lines.extend(body.split('\n').map(|l| l.to_string()));
         }
-        Editor { lines, row: 0, col: 0, scroll: 0, dirty: false, last_edit: Instant::now(), want_col: None }
+        Editor { lines, row: 0, col: 0, scroll: 0, dirty: false, last_edit: Instant::now(), want_col: None, anchor: None }
+    }
+
+    /// Lines as they are, with no title row: the caret's moves over text that
+    /// is only read (an entry in the Journal).
+    pub fn from_lines(lines: Vec<String>) -> Editor {
+        let lines = if lines.is_empty() { vec![String::new()] } else { lines };
+        Editor { lines, row: 0, col: 0, scroll: 0, dirty: false, last_edit: Instant::now(), want_col: None, anchor: None }
+    }
+
+    // ----- selection -----
+
+    fn clamp_pos(&self, (r, c): Pos) -> Pos {
+        let r = r.min(self.lines.len() - 1);
+        (r, c.min(self.lines[r].chars().count()))
+    }
+
+    /// The selection, start before end; `None` when nothing is selected.
+    pub fn selection(&self) -> Option<(Pos, Pos)> {
+        let a = self.clamp_pos(self.anchor?);
+        let c = self.clamp_pos((self.row, self.col));
+        match a.cmp(&c) {
+            std::cmp::Ordering::Equal => None,
+            std::cmp::Ordering::Less => Some((a, c)),
+            std::cmp::Ordering::Greater => Some((c, a)),
+        }
+    }
+
+    pub fn has_selection(&self) -> bool {
+        self.selection().is_some()
+    }
+
+    pub fn clear_selection(&mut self) {
+        self.anchor = None;
+    }
+
+    /// Before a ⇧ move: the selection starts where the caret is, unless one
+    /// is already going.
+    pub fn start_selection(&mut self) {
+        if self.anchor.is_none() {
+            self.anchor = Some((self.row, self.col));
+        }
+    }
+
+    pub fn selected_text(&self) -> Option<String> {
+        let (a, b) = self.selection()?;
+        Some(text_between(&self.lines, a, b))
+    }
+
+    /// Delete what is selected and leave the caret where it was. False (and
+    /// nothing changed) when there was nothing selected.
+    pub fn delete_selection(&mut self) -> bool {
+        let Some((a, b)) = self.selection() else {
+            self.anchor = None;
+            return false;
+        };
+        let head: String = self.lines[a.0].chars().take(a.1).collect();
+        let tail: String = self.lines[b.0].chars().skip(b.1).collect();
+        self.lines.splice(a.0..=b.0, std::iter::once(head + &tail));
+        self.row = a.0;
+        self.col = a.1;
+        self.anchor = None;
+        self.touched();
+        true
+    }
+
+    pub fn select_all(&mut self) {
+        self.anchor = Some((0, 0));
+        self.to_end();
+    }
+
+    /// Select chars `[a, b)` of `row`, the caret at the end.
+    pub fn select_range(&mut self, row: usize, a: usize, b: usize) {
+        if row >= self.lines.len() {
+            return;
+        }
+        self.anchor = Some((row, a));
+        self.row = row;
+        self.col = b.min(self.lines[row].chars().count());
+        self.want_col = None;
+    }
+
+    /// Double-click: the word at the caret.
+    pub fn select_word(&mut self) {
+        if let Some((a, b)) = word_span(&self.lines[self.row], self.col) {
+            self.select_range(self.row, a, b);
+        }
+    }
+
+    /// Triple-click: the caret's whole line.
+    pub fn select_line(&mut self) {
+        let n = self.cur_len();
+        self.select_range(self.row, 0, n);
     }
 
     pub fn title(&self) -> String {
@@ -136,6 +278,10 @@ impl Editor {
     }
 
     pub fn insert_char(&mut self, ch: char) {
+        if ch.is_control() && ch != '\t' {
+            return;
+        }
+        self.delete_selection();
         if ch == '\t' {
             return self.insert_str(TAB);
         }
@@ -157,6 +303,7 @@ impl Editor {
         if text.is_empty() {
             return;
         }
+        self.delete_selection();
         let b = Self::byte_at(&self.lines[self.row], self.col);
         let tail = self.lines[self.row].split_off(b);
         let mut parts = text.split('\n');
@@ -205,6 +352,7 @@ impl Editor {
 
     /// Return: continue or end a list in the body; a plain break elsewhere.
     pub fn newline(&mut self) {
+        self.delete_selection();
         if self.row > 0 && self.col == self.cur_len() {
             let line = self.lines[self.row].clone();
             match list_continuation(&line) {
@@ -227,6 +375,9 @@ impl Editor {
     }
 
     pub fn backspace(&mut self) {
+        if self.delete_selection() {
+            return;
+        }
         if let Some(c) = self.cluster_before(self.col) {
             self.remove_chars(c.start, self.col);
             self.col = c.start;
@@ -241,6 +392,9 @@ impl Editor {
     }
 
     pub fn delete(&mut self) {
+        if self.delete_selection() {
+            return;
+        }
         if let Some(c) = self.cluster_at(self.col) {
             self.remove_chars(self.col, c.start + c.len);
             self.touched();
@@ -253,6 +407,9 @@ impl Editor {
 
     /// Delete the word before the caret (Ctrl+W / Alt+Backspace).
     pub fn delete_word_back(&mut self) {
+        if self.delete_selection() {
+            return;
+        }
         if self.col == 0 {
             self.backspace();
             return;
@@ -404,6 +561,7 @@ impl Editor {
     /// the caret is mid-line (as the desktop app does); from the title, at
     /// the end of the body.
     pub fn insert_block(&mut self, text: &str) {
+        self.anchor = None;
         if self.row == 0 {
             if self.lines.len() == 1 {
                 self.lines.push(String::new());
@@ -419,6 +577,7 @@ impl Editor {
 
     /// Toggle `open…close` around the word under the caret (`**`, `_`, `` ` ``).
     pub fn toggle_wrap_word(&mut self, open: &str, close: &str) {
+        self.anchor = None;
         let line = self.lines[self.row].clone();
         match word_at(&line, self.col) {
             Some((a, b)) => {
@@ -723,6 +882,95 @@ mod tests {
             let i = e.visual_index(&rows).unwrap();
             assert!(i >= e.scroll && i < e.scroll + height, "height {height}: row {i}, scroll {}", e.scroll);
         }
+    }
+
+    /// ⇧↓ follows the rows as they are wrapped, and what it selects is the
+    /// text as written (the space at the wrap kept, no break added).
+    #[test]
+    fn a_selection_follows_the_wrap_and_copies_the_source() {
+        let mut e = Editor::new("t", "aaaa bbbb cccc dddd");
+        let rows = e.layout(10);
+        assert_eq!(rows.len(), 4);
+        e.row = 2;
+        e.col = 2;
+        e.start_selection();
+        e.down(10);
+        assert_eq!((e.row, e.col), (2, 12), "one wrapped row down, the same column");
+        assert_eq!(e.selection(), Some(((2, 2), (2, 12))));
+        assert_eq!(e.selected_text().unwrap(), "aa bbbb cc");
+        // Across lines, the break is a newline, and backwards works the same.
+        let mut e = Editor::new("Title", "one two\nthree");
+        e.row = 3;
+        e.col = 2;
+        e.start_selection();
+        e.up(40);
+        e.word_right();
+        assert_eq!((e.row, e.col), (2, 4));
+        assert_eq!(e.selected_text().unwrap(), "two\nth");
+        e.clear_selection();
+        assert_eq!(e.selection(), None);
+        // An anchor at the caret is no selection.
+        e.start_selection();
+        assert!(!e.has_selection());
+        e.select_all();
+        assert_eq!(e.selected_text().unwrap(), "Title\n\none two\nthree");
+    }
+
+    #[test]
+    fn typing_replaces_the_selection_and_backspace_deletes_it() {
+        let mut e = Editor::new("t", "aaaa bbbb cccc");
+        e.row = 2;
+        e.col = 5;
+        e.start_selection();
+        e.word_right();
+        e.left(); // "bbbb"
+        assert_eq!(e.selected_text().unwrap(), "bbbb");
+        e.insert_char('X');
+        assert_eq!(e.lines[2], "aaaa X cccc");
+        assert!(!e.has_selection());
+        assert_eq!(e.col, 6);
+        // ⌫ deletes a selection across lines and joins them.
+        let mut e = Editor::new("t", "first line\nsecond line");
+        e.row = 2;
+        e.col = 5;
+        e.start_selection();
+        e.row = 3;
+        e.col = 6;
+        e.backspace();
+        assert_eq!(e.lines[2..], ["first line"]);
+        assert_eq!((e.row, e.col), (2, 5));
+        // A paste and ↵ replace it too; Delete removes it.
+        let mut e = Editor::new("t", "keep this");
+        e.select_range(2, 5, 9);
+        e.insert_str("that\nand more");
+        assert_eq!(e.lines[2..], ["keep that", "and more"]);
+        e.select_range(2, 0, 5);
+        e.newline();
+        assert_eq!(e.lines[2..], ["", "that", "and more"]);
+        e.select_range(3, 0, 4);
+        e.delete();
+        assert_eq!(e.lines[3], "");
+        // ^W takes the selection, not the word before it.
+        e.select_range(4, 4, 8);
+        e.delete_word_back();
+        assert_eq!(e.lines[4], "and ");
+    }
+
+    #[test]
+    fn a_double_click_takes_a_word_and_a_triple_the_line() {
+        assert_eq!(word_span("it's a well-made day.", 1), Some((0, 4)));
+        assert_eq!(word_span("it's a well-made day.", 8), Some((7, 11)));
+        assert_eq!(word_span("it's a well-made day.", 11), Some((11, 12)), "a mark on its own");
+        assert_eq!(word_span("a  b", 2), None);
+        assert_eq!(word_span("", 0), None);
+        assert_eq!(word_span("end", 9), Some((0, 3)));
+        let mut e = Editor::new("t", "hello wide world");
+        e.row = 2;
+        e.col = 7;
+        e.select_word();
+        assert_eq!(e.selected_text().unwrap(), "wide");
+        e.select_line();
+        assert_eq!(e.selected_text().unwrap(), "hello wide world");
     }
 
     #[test]

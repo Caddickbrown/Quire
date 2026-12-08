@@ -1,6 +1,7 @@
 //! The screens, their state, and what every key does. Drawing is in `ui`.
 
-use crate::editor::{Editor, VisualRow};
+use crate::editor::{text_between, word_span, Editor, Pos, VisualRow};
+use crate::ui::{body_rows, BodyRow};
 use crate::paste::{self, Clip};
 use crate::theme::{truecolor, Palette};
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
@@ -176,6 +177,9 @@ pub enum Hit {
     Text(VisualRow, u16, bool),
     /// The composer below its text.
     TextEnd,
+    /// A row of an entry's body in the reading pane: the entry's place in
+    /// its day, the row, and the cell its first char is drawn in.
+    Read(usize, BodyRow, u16),
     Suggestion(usize),
     /// A row of the settings page.
     Setting(usize),
@@ -256,7 +260,29 @@ pub struct App {
     dirty_since: Option<Instant>,
     /// Said on the terminal after the screen is given back.
     exit_notes: Vec<String>,
+    /// Text selected in the entry being read (Journal and Inbox).
+    pub read_sel: Option<ReadSel>,
+    /// The reading pane's width as last drawn, so ⇧↑ ⇧↓ walk the rows shown.
+    pub read_width: Cell<usize>,
+    /// The last left click (when, column, row, how many in a row): two make
+    /// a double-click, three a triple.
+    last_click: Option<(Instant, u16, u16, u8)>,
+    /// What was last copied, as it went to the clipboard.
+    pub last_copy: Option<String>,
 }
+
+/// A selection in an entry's body (its lines as `unguard_body` gives them):
+/// the entry (file, index), where it started and where it has got to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReadSel {
+    pub entry: (String, usize),
+    pub anchor: Pos,
+    pub caret: Pos,
+}
+
+/// Clicks this close together, on the same cell, count as one double- or
+/// triple-click.
+const MULTI_CLICK: Duration = Duration::from_millis(450);
 
 /// A finished backup: where it is, and what pruning did after it.
 type BackupDone = Result<(String, Result<Pruned, String>), String>;
@@ -367,6 +393,10 @@ impl App {
             tag_open: false,
             dirty_since: None,
             exit_notes: Vec::new(),
+            read_sel: None,
+            read_width: Cell::new(0),
+            last_click: None,
+            last_copy: None,
         };
         a.reload();
         a
@@ -522,9 +552,11 @@ impl App {
             self.clamp_browse();
         }
         self.help = false;
+        self.read_sel = None;
     }
 
     fn back(&mut self) {
+        self.read_sel = None;
         self.screen = self.stack.pop().unwrap_or(Screen::Today);
         self.clamp_browse();
         self.help = false;
@@ -1275,7 +1307,13 @@ impl App {
         }
         let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
         let alt = k.modifiers.contains(KeyModifiers::ALT);
-        if ctrl && k.code == KeyCode::Char('c') {
+        if ctrl && matches!(k.code, KeyCode::Char('c') | KeyCode::Char('C')) {
+            // With text selected (^⇧C too, where the terminal sends it as
+            // ^C), ^C copies it and lets the selection go, so the next ^C
+            // quits as ever.
+            if self.modal.is_none() && !self.help && self.copy_for_ctrl_c() {
+                return;
+            }
             // A quit the composer refused (its save failed) is forced by
             // asking again; the loop then tries a recovery copy first.
             self.force_quit = self.quit_refused;
@@ -1369,6 +1407,15 @@ impl App {
 
     fn browse_key(&mut self, k: KeyEvent) {
         let inbox = self.screen == Screen::Inbox;
+        if !self.nav().filtering {
+            if self.read_key(&k) {
+                return;
+            }
+            // Any other key lets a selection go; reading on down the entry keeps it.
+            if !matches!(k.code, KeyCode::Char(' ') | KeyCode::PageDown | KeyCode::PageUp) {
+                self.read_sel = None;
+            }
+        }
         if self.nav().filtering {
             match k.code {
                 KeyCode::Esc => {
@@ -1587,6 +1634,56 @@ impl App {
         if d.floating && matches!(k.code, KeyCode::Char(_) | KeyCode::Enter) && !ctrl {
             d.ts = now_local();
             d.floating = false;
+        }
+        let shift = k.modifiers.contains(KeyModifiers::SHIFT);
+        // Esc lets a selection go before it does anything else.
+        if k.code == KeyCode::Esc && d.ed.has_selection() {
+            d.ed.clear_selection();
+            return;
+        }
+        // ⇧ with a move selects: by character, row, line edge, or (with ^ or
+        // alt) by word.
+        if shift && matches!(k.code, KeyCode::Left | KeyCode::Right | KeyCode::Up | KeyCode::Down | KeyCode::Home | KeyCode::End) {
+            d.ed.start_selection();
+            match k.code {
+                KeyCode::Left if ctrl || alt => d.ed.word_left(),
+                KeyCode::Right if ctrl || alt => d.ed.word_right(),
+                KeyCode::Left => d.ed.left(),
+                KeyCode::Right => d.ed.right(),
+                KeyCode::Up => d.ed.up(width),
+                KeyCode::Down => d.ed.down(width),
+                KeyCode::Home => d.ed.home(),
+                _ => d.ed.end(),
+            }
+            return;
+        }
+        // Select all: ^a stays the start of the line, so alt-a (and ^⇧A in a
+        // terminal that can tell it from ^a).
+        if (alt && !ctrl && k.code == KeyCode::Char('a')) || (ctrl && shift && matches!(k.code, KeyCode::Char('a') | KeyCode::Char('A'))) {
+            d.ed.select_all();
+            return;
+        }
+        if ctrl && k.code == KeyCode::Char('x') {
+            match d.ed.selected_text() {
+                Some(t) => {
+                    d.ed.delete_selection();
+                    self.copy_text(&t);
+                }
+                None => self.toast("Nothing selected to cut: ⇧ with the arrows selects".into(), false),
+            }
+            return;
+        }
+        // Typing, ↵, ⌫, Delete and a paste replace the selection; any other
+        // key lets it go first, so a move or a macro never acts on it.
+        let replaces = match k.code {
+            KeyCode::Char(c) if ctrl => matches!(c, 'w' | 'h' | 'v'),
+            KeyCode::Char(_) => !alt,
+            KeyCode::Backspace => true,
+            KeyCode::Enter | KeyCode::Delete => !ctrl && !alt,
+            _ => false,
+        };
+        if !replaces {
+            d.ed.clear_selection();
         }
         if alt && k.code == KeyCode::Char('o') {
             self.timer_end = None;
@@ -1912,6 +2009,220 @@ impl App {
                 }
             }
         }
+    }
+
+    // ----- selecting and copying -----
+
+    /// Put `text` on the clipboard (OSC 52 to the terminal, and arboard
+    /// where there is a display here) and say how much went.
+    fn copy_text(&mut self, text: &str) {
+        let (text, cut) = crate::clip::cap(text);
+        let n = text.chars().count();
+        let sure = crate::clip::to_system(text);
+        self.last_copy = Some(text.to_string());
+        let mut msg = if cut {
+            format!("Copied the first {} characters (a copy stops at 100 KB)", n)
+        } else {
+            format!("Copied {} {}", n, noun(n, "character", "characters"))
+        };
+        if !sure {
+            if let Some(h) = crate::clip::hint() {
+                msg.push_str("  ·  ");
+                msg.push_str(h);
+            }
+        }
+        self.toast(msg, false);
+    }
+
+    /// ^C with text selected in the composer or the entry being read: copy
+    /// it and let the selection go. False when nothing is selected (^C quits).
+    fn copy_for_ctrl_c(&mut self) -> bool {
+        let text = match self.screen {
+            Screen::Write => self.draft.as_ref().and_then(|d| d.ed.selected_text()),
+            Screen::Browse | Screen::Inbox => self.read_selected_text(),
+            _ => None,
+        };
+        let Some(text) = text else { return false };
+        if let Some(d) = self.draft.as_mut() {
+            d.ed.clear_selection();
+        }
+        self.read_sel = None;
+        self.copy_text(&text);
+        true
+    }
+
+    /// The entry being read: the one selected in the Journal or the Inbox.
+    fn read_entry(&self) -> Option<Entry> {
+        if !matches!(self.screen, Screen::Browse | Screen::Inbox) {
+            return None;
+        }
+        self.browse_sel().entry
+    }
+
+    /// An entry's body as the reading pane shows it, line by line.
+    fn body_lines(e: &Entry) -> Vec<String> {
+        unguard_body(&e.body).split('\n').map(str::to_string).collect()
+    }
+
+    /// The selection in the entry being read, start before end: `None` when
+    /// nothing is selected, or what was selected is in another entry.
+    pub fn read_selection(&self) -> Option<(Pos, Pos)> {
+        let rs = self.read_sel.as_ref()?;
+        let e = self.read_entry()?;
+        if rs.entry != (e.file.clone(), e.index) || rs.anchor == rs.caret {
+            return None;
+        }
+        Some(if rs.anchor < rs.caret { (rs.anchor, rs.caret) } else { (rs.caret, rs.anchor) })
+    }
+
+    /// The selected text, as the entry has it (not as it is wrapped on screen).
+    pub fn read_selected_text(&self) -> Option<String> {
+        let (a, b) = self.read_selection()?;
+        let e = self.read_entry()?;
+        Some(text_between(&Self::body_lines(&e), a, b))
+    }
+
+    /// The selection keys while reading: ⇧ with a move, ^a, `y`, and Esc
+    /// while something is selected. True when the key was one of them.
+    fn read_key(&mut self, k: &KeyEvent) -> bool {
+        let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
+        let alt = k.modifiers.contains(KeyModifiers::ALT);
+        let shift = k.modifiers.contains(KeyModifiers::SHIFT);
+        if k.code == KeyCode::Esc {
+            let had = self.read_selection().is_some();
+            self.read_sel = None;
+            return had;
+        }
+        let Some(e) = self.read_entry() else { return false };
+        let key = (e.file.clone(), e.index);
+        let lines = Self::body_lines(&e);
+        let end = (lines.len() - 1, lines.last().map_or(0, |l| l.chars().count()));
+        if shift && matches!(k.code, KeyCode::Left | KeyCode::Right | KeyCode::Up | KeyCode::Down | KeyCode::Home | KeyCode::End) {
+            // From the entries' column, as the other entry keys go there.
+            self.nav_mut().col = 3;
+            let (anchor, caret) = match &self.read_sel {
+                Some(rs) if rs.entry == key => (rs.anchor, rs.caret),
+                // A first ⇧→ starts at the top of the entry; a first ⇧← at its end.
+                _ => {
+                    let from = if matches!(k.code, KeyCode::Left | KeyCode::Up | KeyCode::Home) { end } else { (0, 0) };
+                    (from, from)
+                }
+            };
+            let caret = self.read_move(&lines, caret, k.code, ctrl || alt);
+            self.read_sel = Some(ReadSel { entry: key, anchor, caret });
+            return true;
+        }
+        if ctrl && matches!(k.code, KeyCode::Char('a') | KeyCode::Char('A')) {
+            self.nav_mut().col = 3;
+            self.read_sel = Some(ReadSel { entry: key, anchor: (0, 0), caret: end });
+            return true;
+        }
+        if !ctrl && !alt && k.code == KeyCode::Char('y') {
+            match self.read_selected_text() {
+                Some(t) => self.copy_text(&t),
+                None => self.toast("Nothing selected to copy: ⇧ with the arrows, ^a, or drag with the mouse".into(), false),
+            }
+            return true;
+        }
+        false
+    }
+
+    /// Where a ⇧ move takes the end of a selection in an entry's body: ⇧↑
+    /// ⇧↓ by the rows as the pane wraps them, the rest as in the composer.
+    fn read_move(&self, lines: &[String], at: Pos, code: KeyCode, word: bool) -> Pos {
+        if !matches!(code, KeyCode::Up | KeyCode::Down) {
+            let mut ed = Editor::from_lines(lines.to_vec());
+            ed.row = at.0.min(ed.lines.len() - 1);
+            ed.col = at.1.min(ed.lines[ed.row].chars().count());
+            match code {
+                KeyCode::Left if word => ed.word_left(),
+                KeyCode::Right if word => ed.word_right(),
+                KeyCode::Left => ed.left(),
+                KeyCode::Right => ed.right(),
+                KeyCode::Home => ed.home(),
+                _ => ed.end(),
+            }
+            return (ed.row, ed.col);
+        }
+        let rows = body_rows(lines, self.read_width.get().max(20));
+        let Some(i) = rows.iter().rposition(|r| r.line == at.0 && r.start <= at.1).or_else(|| rows.iter().position(|r| r.line == at.0)) else { return at };
+        let x = rows[i].prefix + at.1.saturating_sub(rows[i].start);
+        let j = if code == KeyCode::Up { i.checked_sub(1) } else { Some(i + 1).filter(|j| *j < rows.len()) };
+        match j {
+            Some(j) => {
+                let r = rows[j];
+                (r.line, (r.start + x.saturating_sub(r.prefix)).min(r.end))
+            }
+            None if code == KeyCode::Up => (0, 0),
+            None => (lines.len() - 1, lines.last().map_or(0, |l| l.chars().count())),
+        }
+    }
+
+    /// One, two or three clicks in a row on the same cell.
+    fn count_click(&mut self, x: u16, y: u16) -> u8 {
+        let now = Instant::now();
+        let n = match self.last_click {
+            Some((t, lx, ly, n)) if now.duration_since(t) <= MULTI_CLICK && (lx, ly) == (x, y) => n % 3 + 1,
+            _ => 1,
+        };
+        self.last_click = Some((now, x, y, n));
+        n
+    }
+
+    /// A click (or `n` in a row) on the composer's text: the caret goes
+    /// there and a drag from it selects; two select the word, three the line.
+    fn click_text(&mut self, vr: VisualRow, left: u16, last: bool, x: u16, n: u8) {
+        let Some(d) = self.draft.as_mut() else { return };
+        d.ed.place(vr, x.saturating_sub(left) as usize, last);
+        match n {
+            2 => d.ed.select_word(),
+            3 => d.ed.select_line(),
+            _ => d.ed.anchor = Some((d.ed.row, d.ed.col)),
+        }
+        self.tag_pick = 0;
+        self.tag_open = false;
+    }
+
+    /// A click on an entry's text while reading: the entry is selected (as a
+    /// click on it is), and the text from there on is selected by dragging;
+    /// two clicks select a word, three a line. A drag moves the selection's end.
+    fn click_read(&mut self, i: usize, br: BodyRow, left: u16, x: u16, n: u8, drag: bool) {
+        let Some(date) = self.browse_sel().date else { return };
+        let Some(e) = self.browse_day_entries(&date).get(i).map(|e| (*e).clone()) else { return };
+        let key = (e.file.clone(), e.index);
+        let lines = Self::body_lines(&e);
+        let Some(line) = lines.get(br.line) else { return };
+        let src: Vec<char> = line.chars().collect();
+        // The char under the cell, walking widths past the repeated `> `.
+        let dx = x.saturating_sub(left) as usize;
+        let (mut col, mut cells) = (br.start, br.prefix);
+        for c in src.iter().take(br.end.min(src.len())).skip(br.start) {
+            let w = unicode_width::UnicodeWidthChar::width(*c).unwrap_or(1);
+            if cells + w > dx {
+                break;
+            }
+            cells += w;
+            col += 1;
+        }
+        let pos = (br.line, col);
+        if drag {
+            if let Some(rs) = self.read_sel.as_mut().filter(|rs| rs.entry == key) {
+                rs.caret = pos;
+            }
+            return;
+        }
+        let nav = self.nav_mut();
+        if nav.ei != i || nav.col != 3 {
+            nav.scroll.set(0);
+        }
+        nav.ei = i;
+        nav.col = 3;
+        let (anchor, caret) = match n {
+            2 => word_span(line, col).map(|(a, b)| ((br.line, a), (br.line, b))).unwrap_or((pos, pos)),
+            3 => ((br.line, 0), (br.line, src.len())),
+            _ => (pos, pos),
+        };
+        self.read_sel = Some(ReadSel { entry: key, anchor, caret });
     }
 
     // ----- mouse -----
@@ -2372,7 +2683,7 @@ impl App {
         let (r, h) = hits.iter().rev().find(|(r, _)| r.contains(Position::new(x, y)))?;
         match h {
             // Text you read or write is not a menu.
-            Hit::Text(..) | Hit::TextEnd | Hit::Column(_) | Hit::Item(3, _) => None,
+            Hit::Text(..) | Hit::TextEnd | Hit::Read(..) | Hit::Column(_) | Hit::Item(3, _) => None,
             _ => Some(*r),
         }
     }
@@ -2385,15 +2696,24 @@ impl App {
                     self.help = false;
                     return;
                 }
-                if let Some(h) = self.hit_at(m.column, m.row) {
-                    self.click(h, m.column);
+                let n = self.count_click(m.column, m.row);
+                match self.hit_at(m.column, m.row) {
+                    Some(Hit::Text(vr, left, last)) => self.click_text(vr, left, last, m.column, n),
+                    Some(Hit::Read(i, br, left)) => self.click_read(i, br, left, m.column, n, false),
+                    Some(h) => self.click(h, m.column),
+                    None => {}
                 }
             }
-            MouseEventKind::Drag(MouseButton::Left) if self.screen == Screen::Write && self.modal.is_none() => {
-                if let Some(h @ Hit::Text(..)) = self.hit_at(m.column, m.row) {
-                    self.click(h, m.column);
+            MouseEventKind::Drag(MouseButton::Left) if self.modal.is_none() && !self.help => match self.hit_at(m.column, m.row) {
+                Some(Hit::Text(vr, left, last)) if self.screen == Screen::Write => {
+                    if let Some(d) = self.draft.as_mut() {
+                        d.ed.start_selection();
+                        d.ed.place(vr, m.column.saturating_sub(left) as usize, last);
+                    }
                 }
-            }
+                Some(Hit::Read(i, br, left)) => self.click_read(i, br, left, m.column, 1, true),
+                _ => {}
+            },
             MouseEventKind::Moved => self.hover = Some((m.column, m.row)),
             MouseEventKind::ScrollUp => self.wheel(m.column, m.row, KeyCode::Up),
             MouseEventKind::ScrollDown => self.wheel(m.column, m.row, KeyCode::Down),
@@ -2487,6 +2807,7 @@ impl App {
             }
             Hit::Text(vr, left, last) => {
                 if let Some(d) = self.draft.as_mut() {
+                    d.ed.clear_selection();
                     d.ed.place(vr, x.saturating_sub(left) as usize, last);
                     self.tag_pick = 0;
                     self.tag_open = false;
@@ -2494,9 +2815,11 @@ impl App {
             }
             Hit::TextEnd => {
                 if let Some(d) = self.draft.as_mut() {
+                    d.ed.clear_selection();
                     d.ed.to_end();
                 }
             }
+            Hit::Read(i, br, left) => self.click_read(i, br, left, x, 1, false),
             Hit::Suggestion(i) => {
                 let suggestions = self.tag_suggestions();
                 if let (Some(t), Some(d)) = (suggestions.get(i), self.draft.as_mut()) {
@@ -3494,6 +3817,97 @@ mod tests {
         a.width = 80;
         press(&mut a, KeyCode::Char('d'));
         assert!(a.modal.is_some(), "and at a size that draws, keys work again");
+    }
+
+    fn shift(a: &mut App, code: KeyCode, extra: KeyModifiers) {
+        a.handle_key(KeyEvent::new(code, KeyModifiers::SHIFT | extra));
+    }
+
+    #[test]
+    fn the_composer_selects_copies_cuts_and_esc_clears_first() {
+        let d = tempfile::tempdir().unwrap();
+        let mut a = app_in(d.path(), Settings::default());
+        a.start_draft("", "");
+        type_in(&mut a, "Title");
+        press(&mut a, KeyCode::Enter);
+        type_in(&mut a, "hello wide world");
+        shift(&mut a, KeyCode::Left, KeyModifiers::CONTROL);
+        shift(&mut a, KeyCode::Left, KeyModifiers::ALT);
+        assert_eq!(a.draft.as_ref().unwrap().ed.selected_text().as_deref(), Some("wide world"), "^⇧← and alt-⇧← go by word");
+        // Esc clears the selection and does nothing else.
+        press(&mut a, KeyCode::Esc);
+        assert_eq!(a.screen, Screen::Write);
+        assert!(!a.draft.as_ref().unwrap().ed.has_selection());
+        // ⇧home, then ^C copies and does not quit; the selection goes, so a
+        // second ^C quits as it always has.
+        press(&mut a, KeyCode::End);
+        shift(&mut a, KeyCode::Home, KeyModifiers::NONE);
+        ctrl(&mut a, 'c');
+        assert!(!a.quit);
+        assert_eq!(a.last_copy.as_deref(), Some("hello wide world"));
+        assert!(a.toast.as_ref().is_some_and(|t| t.0.starts_with("Copied 16 characters")), "{:?}", a.toast);
+        // A plain move lets a selection go; typing replaces one.
+        shift(&mut a, KeyCode::Right, KeyModifiers::NONE);
+        shift(&mut a, KeyCode::Right, KeyModifiers::NONE);
+        type_in(&mut a, "J");
+        assert_eq!(a.draft.as_ref().unwrap().ed.lines[2], "Jllo wide world");
+        shift(&mut a, KeyCode::End, KeyModifiers::NONE);
+        press(&mut a, KeyCode::Left);
+        type_in(&mut a, "!");
+        assert_eq!(a.draft.as_ref().unwrap().ed.lines[2], "Jllo wide worl!d");
+        // ^X cuts; alt-a selects everything; ⌫ deletes it.
+        shift(&mut a, KeyCode::Home, KeyModifiers::NONE);
+        ctrl(&mut a, 'x');
+        assert_eq!(a.last_copy.as_deref(), Some("Jllo wide worl!"));
+        assert_eq!(a.draft.as_ref().unwrap().ed.lines[2], "d");
+        a.handle_key(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::ALT));
+        assert_eq!(a.draft.as_ref().unwrap().ed.selected_text().as_deref(), Some("Title\n\nd"));
+        press(&mut a, KeyCode::Backspace);
+        assert!(a.draft.as_ref().unwrap().ed.is_empty());
+        // ^a is still the start of the line.
+        type_in(&mut a, "xyz");
+        ctrl(&mut a, 'a');
+        assert_eq!(a.draft.as_ref().unwrap().ed.col, 0);
+        assert!(!a.draft.as_ref().unwrap().ed.has_selection());
+        // Nothing selected: ^C quits.
+        ctrl(&mut a, 'c');
+        assert!(a.quit);
+    }
+
+    /// Reading an entry: ⇧ keys select in its body by the rows on screen, `y`
+    /// copies the body's own text, Esc clears before it goes back.
+    #[test]
+    fn an_entry_being_read_selects_and_copies_its_own_text() {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join("journal/2026/10/10.md");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, "[2026-10-10 08:00:00] Walk\naaaa bbbb cccc dddd eeee\n\n> said it\n").unwrap();
+        let mut a = app_in(d.path(), Settings::default());
+        a.push(Screen::Browse);
+        a.browse.col = 3;
+        a.read_width.set(18); // rows of 10 cells: "aaaa bbbb" / "cccc dddd" / "eeee"
+        press(&mut a, KeyCode::Char('y'));
+        assert!(a.last_copy.is_none(), "nothing selected, nothing copied");
+        shift(&mut a, KeyCode::Right, KeyModifiers::NONE);
+        shift(&mut a, KeyCode::Right, KeyModifiers::NONE);
+        shift(&mut a, KeyCode::Down, KeyModifiers::NONE);
+        assert_eq!(a.read_selection(), Some(((0, 0), (0, 12))), "⇧↓ goes one wrapped row down");
+        press(&mut a, KeyCode::Char('y'));
+        assert_eq!(a.last_copy.as_deref(), Some("aaaa bbbb cc"), "the text as written, not as wrapped");
+        shift(&mut a, KeyCode::End, KeyModifiers::NONE);
+        shift(&mut a, KeyCode::Down, KeyModifiers::NONE);
+        shift(&mut a, KeyCode::Down, KeyModifiers::NONE);
+        assert_eq!(a.read_selection(), Some(((0, 0), (2, 0))), "down past the blank line to the quote");
+        shift(&mut a, KeyCode::End, KeyModifiers::NONE);
+        ctrl(&mut a, 'c');
+        assert_eq!(a.last_copy.as_deref(), Some("aaaa bbbb cccc dddd eeee\n\n> said it"));
+        assert!(!a.quit && a.read_selection().is_none(), "^C copied and let the selection go");
+        ctrl(&mut a, 'a');
+        assert!(a.read_selection().is_some());
+        press(&mut a, KeyCode::Esc);
+        assert_eq!((a.screen, a.read_selection()), (Screen::Browse, None), "the first Esc only clears");
+        press(&mut a, KeyCode::Esc);
+        assert_eq!(a.screen, Screen::Today);
     }
 
     /// T14.

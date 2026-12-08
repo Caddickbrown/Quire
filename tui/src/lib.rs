@@ -6,6 +6,7 @@ pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), env!("QUIRE_GIT_SUF
 pub mod app;
 mod backup;
 pub mod cli;
+pub mod clip;
 pub mod editor;
 pub mod md;
 pub mod paste;

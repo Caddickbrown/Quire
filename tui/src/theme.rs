@@ -161,6 +161,16 @@ impl Palette {
     pub fn focused(&self) -> Style {
         Style::default().fg(self.accent).bg(self.on_accent).add_modifier(Modifier::REVERSED)
     }
+    /// Selected text: the cell's own style in reverse video (or out of it,
+    /// where it already was), so a selection shows in every theme, in plain
+    /// and in 16-colour terminals, as the focused row does.
+    pub fn selection(&self, st: Style) -> Style {
+        if st.add_modifier.contains(Modifier::REVERSED) {
+            st.remove_modifier(Modifier::REVERSED)
+        } else {
+            st.add_modifier(Modifier::REVERSED)
+        }
+    }
     /// The bar at the head of the focused selection, on the page.
     pub fn focus_bar(&self) -> (&'static str, Style) {
         ("▌", Style::default().fg(self.accent).bg(self.bg))
