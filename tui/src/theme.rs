@@ -154,6 +154,30 @@ impl Palette {
     pub fn selected_bg(&self) -> Style {
         Style::default().bg(self.sel)
     }
+    /// The selected row of the column (or pane) the keys act on: a solid
+    /// block in the accent with the text in `on_accent`. The colours are given
+    /// the other way round under REVERSED, so a terminal that drops the
+    /// colours (16-colour, monochrome) still draws it in reverse video.
+    pub fn focused(&self) -> Style {
+        Style::default().fg(self.accent).bg(self.on_accent).add_modifier(Modifier::REVERSED)
+    }
+    /// The bar at the head of the focused selection, on the page.
+    pub fn focus_bar(&self) -> (&'static str, Style) {
+        ("▌", Style::default().fg(self.accent).bg(self.bg))
+    }
+    /// The selection in a column without focus: only a dim mark, no fill.
+    pub fn unfocused_mark(&self) -> (&'static str, Style) {
+        ("›", Style::default().fg(self.dim))
+    }
+    /// A column's header when it has focus: `▸ ` and the name, in the accent,
+    /// bold and underlined, so it reads without colour too.
+    pub fn header_focused(&self) -> (Style, Style) {
+        (Style::default().fg(self.accent).add_modifier(Modifier::BOLD), Style::default().fg(self.accent).add_modifier(Modifier::BOLD | Modifier::UNDERLINED))
+    }
+    /// A column's header without focus: dim.
+    pub fn header_idle(&self) -> Style {
+        Style::default().fg(self.dim)
+    }
     /// A star (and Press's new-entry +): the spot colour.
     pub fn star(&self) -> Style {
         Style::default().fg(self.spot)

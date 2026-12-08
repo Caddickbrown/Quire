@@ -8,7 +8,7 @@ use crate::theme::{Look, Palette};
 use quire_core::stats;
 use quire_core::{unguard_body, Entry};
 use ratatui::layout::Rect;
-use ratatui::style::Style;
+use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, Paragraph};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -700,6 +700,9 @@ fn picker_line(app: &App) -> Vec<Item<'static>> {
     v
 }
 
+/// A column of the browse view. The selected row of the column with focus
+/// is a solid block behind a bar; in the others it is only a dim mark, so
+/// what is picked there still shows without looking selected.
 fn column<'a>(items: &[(String, usize)], sel: usize, active: bool, label: impl Fn(&str) -> String, width: usize, p: &Palette) -> Vec<Line<'a>> {
     let mut out = Vec::new();
     for (i, (k, n)) in items.iter().enumerate() {
@@ -708,15 +711,18 @@ fn column<'a>(items: &[(String, usize)], sel: usize, active: bool, label: impl F
         let name = trunc(&label(k), width.saturating_sub(count.len() + 3));
         let padn = width.saturating_sub(2 + name.width() + count.len());
         let mut s: Vec<Span> = Vec::new();
-        if is {
-            let (g, gs) = p.gutter();
+        if is && active {
+            let (g, gs) = p.focus_bar();
+            let fill = p.focused();
             s.push(Span::styled(g, gs));
-            s.push(Span::styled(" ", p.selected_bg()));
-            s.push(Span::styled(name, if active { p.selected() } else { Style::default().fg(p.fg).bg(p.sel) }));
-            s.push(Span::styled(" ".repeat(padn), p.selected_bg()));
-            s.push(Span::styled(count, p.muted().bg(p.sel)));
+            s.push(Span::styled(" ", fill));
+            s.push(Span::styled(name, fill.add_modifier(Modifier::BOLD)));
+            s.push(Span::styled(" ".repeat(padn), fill));
+            s.push(Span::styled(count, fill));
         } else {
-            s.push(Span::styled("  ", p.ink()));
+            let (m, ms) = if is { p.unfocused_mark() } else { (" ", p.ink()) };
+            s.push(Span::styled(m, ms));
+            s.push(Span::styled(" ", p.ink()));
             s.push(Span::styled(name, p.ink()));
             s.push(Span::styled(" ".repeat(padn), p.ink()));
             s.push(Span::styled(count, p.muted()));
@@ -724,6 +730,17 @@ fn column<'a>(items: &[(String, usize)], sel: usize, active: bool, label: impl F
         out.push(Line::from(s));
     }
     out
+}
+
+/// A column's header: `▸ NAME` in the accent, underlined, on the column with
+/// focus; dim, in the same place, on the others.
+fn column_header(title: &str, focused: bool, p: &Palette) -> Line<'static> {
+    if focused {
+        let (mark, name) = p.header_focused();
+        Line::from(vec![Span::styled("▸ ", mark), Span::styled(title.to_string(), name)])
+    } else {
+        Line::from(vec![Span::styled("  ", p.header_idle()), Span::styled(title.to_string(), p.header_idle())])
+    }
 }
 
 fn browse(f: &mut Frame, r: Rect, app: &App) {
@@ -756,7 +773,7 @@ fn browse(f: &mut Frame, r: Rect, app: &App) {
     let mut x = r.x;
     let h = r.height;
     let draw_col = |f: &mut Frame, col: usize, x: u16, w: u16, title: &str, lines: Vec<Line>, scroll_to: usize| {
-        put(f, Rect::new(x, r.y, w, 1), Line::from(Span::styled(title.to_string(), p.muted())));
+        put(f, Rect::new(x, r.y, w, 1), column_header(title, nav.col == col, p));
         app.hit(Rect::new(x, r.y, w, h), Hit::Column(col));
         let avail = h.saturating_sub(2) as usize;
         let start = scroll_to.saturating_sub(avail.saturating_sub(1));
@@ -766,27 +783,30 @@ fn browse(f: &mut Frame, r: Rect, app: &App) {
         }
         put_lines(f, Rect::new(x, r.y + 2, w, avail as u16), shown);
     };
-    let vline = |f: &mut Frame, x: u16| {
+    // The rule between columns `left` and `left + 1`: brighter beside the
+    // column with focus.
+    let vline = |f: &mut Frame, x: u16, left: usize| {
+        let st = if nav.col == left || nav.col == left + 1 { p.muted() } else { p.line() };
         for yy in r.y + 2..r.y + h {
-            put(f, Rect::new(x + 1, yy, 1, 1), Line::from(Span::styled(p.vbar(), p.line())));
+            put(f, Rect::new(x + 1, yy, 1, 1), Line::from(Span::styled(p.vbar(), st)));
         }
     };
     // Narrow: the columns, or the entries once you've moved on to them.
     if wide || nav.col < 3 {
         draw_col(f, 0, x, wy, "YEAR", column(&years, nav.yi, nav.col == 0, |k| k.to_string(), wy as usize, p), nav.yi);
         x += wy;
-        vline(f, x);
+        vline(f, x, 0);
         x += sep;
         draw_col(f, 1, x, wm, "MONTH", column(&months, nav.mi, nav.col == 1, |k| stats::month_name(k.parse().unwrap_or(1)).to_string(), wm as usize, p), nav.mi);
         x += wm;
-        vline(f, x);
+        vline(f, x, 1);
         x += sep;
         draw_col(f, 2, x, wd, "DAY", column(&days, nav.di, nav.col == 2, day_label, wd as usize, p), nav.di);
         x += wd;
         if !wide {
             return;
         }
-        vline(f, x);
+        vline(f, x, 2);
         x += sep;
     }
     let pw = (r.x + r.width).saturating_sub(x);
@@ -805,8 +825,19 @@ fn browse(f: &mut Frame, r: Rect, app: &App) {
             lines.push(Line::from(Span::styled(format!("       {}", p.rule((pw as usize).saturating_sub(9))), p.line())));
         }
         let (t, untitled) = title_of(e);
-        let shaded = active && (nav.col == 3 || inbox);
-        let marker = if shaded { Span::styled(p.gutter().0, p.gutter().1) } else { Span::styled(" ", p.ink()) };
+        // With focus on the entries, the selected one's title row is a solid
+        // block behind the bar, as in the columns; without it (the Inbox's
+        // entry keys still act on it) only the dim mark.
+        let focused = active && nav.col == 3;
+        let marker = if focused {
+            let (g, gs) = p.focus_bar();
+            Span::styled(g, gs)
+        } else if active {
+            let (m, ms) = p.unfocused_mark();
+            Span::styled(m, ms)
+        } else {
+            Span::styled(" ", p.ink())
+        };
         let mut head = vec![marker, Span::styled(format!("{}  ", e.time), p.accent())];
         head.push(Span::styled(trunc(&t, (pw as usize).saturating_sub(12)), if untitled { p.muted_italic() } else { p.bold() }));
         if e.starred {
@@ -815,9 +846,16 @@ fn browse(f: &mut Frame, r: Rect, app: &App) {
         if e.source == "inbox" && !inbox {
             head.push(Span::styled("  draft", p.faint()));
         }
-        // Press shades the whole selected row; elsewhere the ▌ marks it.
-        let head = if shaded && p.look == Look::Press { Line::from(head).style(p.selected_bg()) } else { Line::from(head) };
-        lines.push(head);
+        if focused {
+            let fill = p.focused();
+            let used: usize = head.iter().map(|s| s.content.width()).sum();
+            for s in head.iter_mut().skip(1) {
+                let bold = s.style.add_modifier.contains(Modifier::BOLD);
+                s.style = if bold { fill.add_modifier(Modifier::BOLD) } else { fill };
+            }
+            head.push(Span::styled(" ".repeat((pw as usize).saturating_sub(used + 1)), fill));
+        }
+        lines.push(Line::from(head));
         if p.look == Look::Stipple {
             // Stipple's details row under the title, as on the phone.
             lines.extend(details_rows(e, p, pw as usize));
@@ -869,7 +907,7 @@ fn browse(f: &mut Frame, r: Rect, app: &App) {
     nav.scroll.set(start - base);
     let file = es.first().map(|e| e.file.clone()).unwrap_or_default();
     let more = if start < last_start { "   space ↓ more" } else if start > base { "   PgUp ↑ back" } else { "" };
-    two_sided(f, Rect::new(x, r.y, pw, 1), Line::from(Span::styled(date.to_string(), p.muted())), Line::from(vec![Span::styled(file, p.faint()), Span::styled(more, p.muted())]));
+    two_sided(f, Rect::new(x, r.y, pw, 1), column_header(date, nav.col == 3, p), Line::from(vec![Span::styled(file, p.faint()), Span::styled(more, p.muted())]));
     app.hit(Rect::new(x, r.y, pw, h), Hit::Column(3));
     for (k, i) in owner.iter().skip(start).take(avail).enumerate() {
         app.hit(Rect::new(x, r.y + 2 + k as u16, pw, 1), Hit::Item(3, *i));
@@ -1575,5 +1613,69 @@ mod tests {
         let rows = screen(&mut app, 100, 30);
         assert!(rows.iter().any(|r| r.contains("second line")), "{}", rows.join("\n"));
         assert!(!rows.iter().any(|r| r.contains("──cond line")), "{}", rows.join("\n"));
+    }
+
+    /// Dan, 8 Dec: both columns drew the same ▌ on their selected row and only
+    /// bold told them apart. The column with focus has `▸ NAME` underlined and
+    /// its selection as a reversed block behind the bar; the others a dim `›`
+    /// and no fill. Reverse video, underline and the glyphs carry it with no
+    /// colour at all, so it holds in a plain theme as in a coloured one, in 24
+    /// bits and in 256.
+    #[test]
+    fn the_column_with_focus_is_drawn_unlike_the_others() {
+        use ratatui::buffer::Buffer;
+        let temp = tempfile::tempdir().unwrap();
+        write_file(temp.path(), "journal/2026/12/11.md", "[2026-12-11 07:42:00] Frost on the fence\nCold and bright.\n");
+        write_file(temp.path(), "journal/2026/08/14.md", "[2026-08-14 21:10:00] Late swim\nWarm water.\n");
+        let find = |b: &Buffer, y: u16, text: &str| -> u16 {
+            let row: Vec<&str> = (0..b.area.width).map(|x| b[(x, y)].symbol()).collect();
+            (0..row.len()).find(|&x| row[x..].concat().starts_with(text)).unwrap_or_else(|| panic!("{text:?} not on row {y}: {}", row.concat())) as u16
+        };
+        let row = |b: &Buffer, y: u16| (0..b.area.width).map(|x| b[(x, y)].symbol()).collect::<String>();
+        for theme in ["broadsheet", "stipple-night", "almanac", "night", "press"] {
+            for truecolor in [true, false] {
+                let mut app = App::new(Journal::open(temp.path()), Settings::default(), vec![], theme);
+                app.pal = crate::theme::Palette::from_theme(&quire_core::themes::theme(theme), truecolor);
+                app.screen = Screen::Browse;
+                let ctx = format!("{theme}, truecolor {truecolor}");
+                for (col, on, off) in [(2usize, ("DAY", "Fri 11"), ("MONTH", "December")), (1, ("MONTH", "December"), ("DAY", "Fri 11"))] {
+                    app.browse.col = col;
+                    let mut terminal = Terminal::new(TestBackend::new(110, 14)).unwrap();
+                    terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+                    let b = terminal.backend().buffer().clone();
+                    let (head, sel) = (3u16, 5u16);
+                    // Headers: the marker, the underline, and a colour of their own.
+                    assert!(row(&b, head).contains(&format!("▸ {}", on.0)), "{ctx}: {}", row(&b, head));
+                    assert!(!row(&b, head).contains(&format!("▸ {}", off.0)), "{ctx}: {}", row(&b, head));
+                    let (hon, hoff) = (b[(find(&b, head, on.0), head)].style(), b[(find(&b, head, off.0), head)].style());
+                    assert!(hon.add_modifier.contains(Modifier::UNDERLINED | Modifier::BOLD), "{ctx}");
+                    assert!(!hoff.add_modifier.contains(Modifier::UNDERLINED), "{ctx}");
+                    assert_ne!(hon.fg, hoff.fg, "{ctx}: the headers are the same colour");
+                    // Selected rows: a reversed block behind ▌, against a dim › and no fill.
+                    let (xon, xoff) = (find(&b, sel, on.1), find(&b, sel, off.1));
+                    let (son, soff) = (b[(xon, sel)].style(), b[(xoff, sel)].style());
+                    assert!(son.add_modifier.contains(Modifier::REVERSED), "{ctx}: {son:?}");
+                    assert!(!soff.add_modifier.contains(Modifier::REVERSED), "{ctx}: {soff:?}");
+                    assert_eq!(b[(xon - 2, sel)].symbol(), "▌", "{ctx}: {}", row(&b, sel));
+                    assert_eq!(b[(xoff - 2, sel)].symbol(), "›", "{ctx}: {}", row(&b, sel));
+                    assert_eq!(soff.bg, Some(app.pal.bg), "{ctx}: the unfocused selection has no fill");
+                    assert_eq!(row(&b, sel).matches('▌').count(), 1, "{ctx}: one bar on screen: {}", row(&b, sel));
+                    // In the colours as drawn (REVERSED swaps them), the block is
+                    // the accent and its text is not.
+                    assert_eq!((son.bg, son.fg), (Some(app.pal.on_accent), Some(app.pal.accent)), "{ctx}");
+                    assert_ne!(app.pal.on_accent, app.pal.accent, "{ctx}");
+                }
+                // On the entries: their date header and title row take the focus,
+                // and the day column keeps only its dim mark.
+                app.browse.col = 3;
+                let mut terminal = Terminal::new(TestBackend::new(110, 14)).unwrap();
+                terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+                let b = terminal.backend().buffer().clone();
+                assert!(row(&b, 3).contains("▸ 2026-12-11") && !row(&b, 3).contains("▸ DAY"), "{ctx}: {}", row(&b, 3));
+                let x = find(&b, 5, "Frost");
+                assert!(b[(x, 5)].style().add_modifier.contains(Modifier::REVERSED), "{ctx}");
+                assert_eq!(b[(find(&b, 5, "Fri 11") - 2, 5)].symbol(), "›", "{ctx}: {}", row(&b, 5));
+            }
+        }
     }
 }
