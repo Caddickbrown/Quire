@@ -224,7 +224,7 @@ final class KeyCommandController: UIViewController {
         // The terminal app's letters, and the composer's control chords while it is
         // open. Declared here as well as on the app delegate: the delegate is not
         // reliably in the responder chain under SwiftUI's lifecycle, this is.
-        let letters = (["n", "i", "j", "l", "/", "r", "f", "e", "t", "d", "u", "p", ",", "*"] + router.extraLetters)
+        let letters = (["n", "i", "j", "k", "l", "/", "r", "f", "e", "t", "d", "u", "p", ",", "*"] + router.extraLetters)
             .map { UIKeyCommand(input: $0, modifierFlags: [], action: #selector(letter(_:))) }
         let chords: [UIKeyCommand] = KeyCommandRouter.shared.wantsChords
             ? KeyCommandRouter.chords.map {

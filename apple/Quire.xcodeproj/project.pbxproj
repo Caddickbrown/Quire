@@ -129,6 +129,7 @@
 		7D15359C0F4B5840A30F6A51 /* EditorUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B7314093A595840B7C7737E /* EditorUITests.swift */; };
 		357B95C75C6252D8B5FCD2C8 /* MediaUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F75EF1942795214856F4251 /* MediaUITests.swift */; };
 		392DB3C61F3852D0BF8B0BE0 /* MonitorUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46B75784D2415F72811F8A59 /* MonitorUITests.swift */; };
+		1778CEDBA24956F4BC95CCCC /* KeysWalkthroughUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93032E9397445401BA0BEBDC /* KeysWalkthroughUITests.swift */; };
 		9EC6FF84DFC35ED9BEFD7584 /* QuireCoreFFI.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1A0DBFECFB8E5C67AE6CC256; };
 		4B2ED63375C0513EA5E07558 /* QuireCoreFFI.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1A0DBFECFB8E5C67AE6CC256; };
 /* End PBXBuildFile section */
@@ -280,6 +281,7 @@
 		4B7314093A595840B7C7737E /* EditorUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorUITests.swift; sourceTree = "<group>"; };
 		1F75EF1942795214856F4251 /* MediaUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaUITests.swift; sourceTree = "<group>"; };
 		46B75784D2415F72811F8A59 /* MonitorUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonitorUITests.swift; sourceTree = "<group>"; };
+		93032E9397445401BA0BEBDC /* KeysWalkthroughUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeysWalkthroughUITests.swift; sourceTree = "<group>"; };
 		2A642B00E058572D84FD395B /* QuireUITests.xctest */ = {isa = PBXFileReference; explicitFileType = "wrapper.cfbundle"; includeInIndex = 0; path = QuireUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		1A0DBFECFB8E5C67AE6CC256 /* QuireCoreFFI.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/QuireCoreFFI.xcframework; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -524,6 +526,7 @@
 				4B7314093A595840B7C7737E /* EditorUITests.swift */,
 				1F75EF1942795214856F4251 /* MediaUITests.swift */,
 				46B75784D2415F72811F8A59 /* MonitorUITests.swift */,
+				93032E9397445401BA0BEBDC /* KeysWalkthroughUITests.swift */,
 			);
 			path = UITests;
 			sourceTree = "<group>";
@@ -837,6 +840,7 @@
 				7D15359C0F4B5840A30F6A51 /* EditorUITests.swift in Sources */,
 				357B95C75C6252D8B5FCD2C8 /* MediaUITests.swift in Sources */,
 				392DB3C61F3852D0BF8B0BE0 /* MonitorUITests.swift in Sources */,
+				1778CEDBA24956F4BC95CCCC /* KeysWalkthroughUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

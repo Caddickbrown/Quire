@@ -5,7 +5,7 @@
 //  A walk through the screens the keyboard changes touch, for the screenshots
 //  checked before an install (8 Dec: j/k no longer move). With a monitor drawn
 //  over the app (QUIRE_DESK=live): the Inbox and its hint bar, ↑/↓ moving and
-//  k not, an open draft, j going to the Journal, the monitor's Settings (`,`),
+//  k not, an entry open from the Journal, j going back to the Journal, the monitor's Settings (`,`),
 //  and the date sheet's hints; then the phone's Settings with its key list.
 //
 //  QUIRE_WALK_THEME (TEST_RUNNER_QUIRE_WALK_THEME) picks the theme (default
@@ -20,7 +20,7 @@ final class KeysWalkthroughUITests: XCTestCase {
     private var app: XCUIApplication!
     private var env: [String: String] { ProcessInfo.processInfo.environment }
     private var theme: String { env["QUIRE_WALK_THEME"].flatMap { $0.isEmpty ? nil : $0 } ?? "linen" }
-    private var name: String { env["QUIRE_WALK_NAME"].flatMap { $0.isEmpty ? nil : $0 } ?? theme }
+    private var prefix: String { env["QUIRE_WALK_NAME"].flatMap { $0.isEmpty ? nil : $0 } ?? theme }
 
     override func setUp() { continueAfterFailure = true }
 
@@ -34,13 +34,22 @@ final class KeysWalkthroughUITests: XCTestCase {
         XCTAssertTrue(position(1).exists, "k does not move")
         press(.downArrow)
         XCTAssertTrue(position(2).waitForExistence(timeout: 12), "↓ moves")
-        press(.return); sleep(2)
-        XCTAssertTrue(label("Scroll").waitForExistence(timeout: 10), "an open draft's hint bar lists ↑↓ Scroll")
+        app.terminate()
+
+        // An entry read from the Journal (with a monitor, ↩ on a draft edits it).
+        // XCUITest's ↩ doesn't reach the key catcher here (on main too), so the
+        // app presses ↓ ↩ itself (QUIRE_DESK_KEYS); the letters below are typed.
+        launch(["QUIRE_DESK": "live", "QUIRE_START_TAB": "journal", "QUIRE_DESK_KEYS": "v↩"])
+        if !label("Scroll").waitForExistence(timeout: 20) {
+            add(XCTAttachment(string: app.debugDescription))
+            XCTFail("an open entry's hint bar lists ↑↓ Scroll")
+        }
         shot("2-read")
         type("k")
-        XCTAssertTrue(label("Scroll").exists, "k leaves the draft open")
+        XCTAssertTrue(label("Scroll").exists, "k leaves the entry open")
         type("j"); sleep(2)
-        XCTAssertTrue(label("Starred").waitForExistence(timeout: 10), "j from an open draft goes to the Journal")
+        XCTAssertTrue(label("of 395").waitForExistence(timeout: 10), "j from an open entry goes to the Journal list")
+        XCTAssertFalse(label("Scroll").exists, "and the entry is closed")
         shot("3-journal")
         type(","); sleep(2)
         XCTAssertTrue(label("Change").waitForExistence(timeout: 10), "`,` opens Settings on the monitor")
@@ -61,12 +70,19 @@ final class KeysWalkthroughUITests: XCTestCase {
     func testPhoneSettings() {
         launch(["QUIRE_OPEN": "settings"]); sleep(2)
         shot("7-settings")
-        // Down to the keyboard section, a screenful at a time.
-        let keys = app.staticTexts["Move, open"]
-        for _ in 0..<25 where !(keys.exists && keys.isHittable) { app.swipeUp(velocity: .fast) }
+        // Help (Shortcuts, how to, what's new) holds the key list.
+        let help = app.staticTexts["Help"]
+        for _ in 0..<15 where !(help.exists && help.isHittable) { app.swipeUp() }
+        help.tap(); sleep(2)
+        shot("8-help")
+        let keys = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Move, open'")).firstMatch
+        for _ in 0..<40 where !(keys.exists && keys.isHittable) { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(keys.exists, "Settings lists the keys")
-        XCTAssertTrue(app.staticTexts["↑↓  ↩"].exists, "Move, open is ↑↓ ↩, without j k")
-        shot("8-settings-keys")
+        let move = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '↑↓  ↩'")).firstMatch
+        XCTAssertTrue(move.exists, "Move, open is ↑↓ ↩, without j k")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'j k'")).firstMatch.exists, "no j k in Settings")
+        if !keys.exists { add(XCTAttachment(string: app.debugDescription)) }
+        shot("9-help-keys")
         app.terminate()
     }
 
@@ -105,11 +121,11 @@ final class KeysWalkthroughUITests: XCTestCase {
     private func shot(_ step: String) {
         let png = app.screenshot().pngRepresentation
         let attachment = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
-        attachment.name = "\(name)-\(step)"
+        attachment.name = "\(prefix)-\(step)"
         attachment.lifetime = .keepAlways
         add(attachment)
         if let dir = env["QUIRE_SHOTS"] {
-            try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name)-\(step).png"))
+            try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(prefix)-\(step).png"))
         }
     }
 }
