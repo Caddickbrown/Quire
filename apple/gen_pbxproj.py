@@ -179,6 +179,7 @@ uitest_swift_files = [
     ('UEditorUITests', 'UITests/EditorUITests.swift'),
     ('UMediaUITests', 'UITests/MediaUITests.swift'),
     ('UMonitorUITests', 'UITests/MonitorUITests.swift'),
+    ('UKeysWalkthroughUITests', 'UITests/KeysWalkthroughUITests.swift'),
 ]
 
 # Allocate ids

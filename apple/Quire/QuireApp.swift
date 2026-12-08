@@ -91,8 +91,8 @@ final class QuireAppDelegate: UIResponder, UIApplicationDelegate {
         ] : []
         // The terminal app's keys. The letters live here, at the end of the responder
         // chain, so a text field that has focus takes them for itself and typing is
-        // never touched. `j`/`k` are move-down/up in a list and Journal on Today.
-        let letters = (["n", "i", "j", "k", "l", "/", "r", "f", "e", "t", "d", "u", "p", ",", "*"] + KeyCommandRouter.shared.extraLetters)
+        // never touched. `j` is the Journal; ↑/↓ move (no j/k since 8 Dec).
+        let letters = (["n", "i", "j", "l", "/", "r", "f", "e", "t", "d", "u", "p", ",", "*"] + KeyCommandRouter.shared.extraLetters)
             .map { UIKeyCommand(input: $0, modifierFlags: [], action: #selector(quireLetter(_:))) }
         // Control chords while writing, declared only then, and ahead of the text
         // system (which would otherwise read ^f, ^p, ^d, ^t as cursor edits).

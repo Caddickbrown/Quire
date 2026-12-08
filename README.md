@@ -166,6 +166,11 @@ jnl log 2026-09-30              # every jnl command keeps its spelling
 The folder is `--folder`, else `$JNL_DIR`, else Quire's settings, else
 jnl's config, else `~/notes`. The theme is Quire's setting or `--theme`
 (`almanac broadsheet linen cinema night marathon marathon-day`).
+Settings › Colours is Automatic (24-bit where the terminal says so through
+`COLORTERM` or `TERM_PROGRAM`, else 256), Full colour or 256 colours. Over SSH
+`COLORTERM` usually isn't passed on, so pick Full colour if your terminal takes
+it. In 256 colours each colour takes the nearest xterm index by eye (OKLab),
+keeping a theme's tint: Stipple Night stays teal rather than grey.
 
 `quire cleanup` formats, sorts and deduplicates entries, removes `.DS_Store`
 files, and checks media links. Older assets are organised into `assets/YYYY/MM/`

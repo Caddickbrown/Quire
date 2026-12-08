@@ -2,7 +2,7 @@
 //  QuireKeys.swift
 //  Quire
 //
-//  The keyboard, as in the terminal app: ↑/↓ or j/k move through a list, Return
+//  The keyboard, as in the terminal app: ↑/↓ move through a list, Return
 //  opens, Esc lets go, and letters act on the selected row (f file, e edit,
 //  s star, u return to the inbox, d delete). The selection is mirrored to a
 //  connected monitor as a browse list with a preview. Letters sit at the end of
@@ -47,7 +47,7 @@ extension View {
         modifier(QKeyBlocker(active: active, onEscape: onEscape, coversMonitor: coversMonitor))
     }
 
-    /// ↑/↓ and j/k scroll the page this sits in, for a page with no rows to
+    /// ↑/↓ scroll the page this sits in, for a page with no rows to
     /// select. Goes on the scroll view's content. Esc runs `onEscape`, or backs
     /// out as a list does.
     func qKeyScroll(onEscape: (() -> Void)? = nil) -> some View {
@@ -125,11 +125,7 @@ private struct QKeyScroll: ViewModifier {
                     moveDown: { handle.step(1) },
                     open: {},
                     clear: { (onEscape ?? { KeyCommandRouter.shared.onBack?() })() },
-                    key: { k in
-                        if k == "j" { handle.step(1); return true }
-                        if k == "k" { handle.step(-1); return true }
-                        return false
-                    }))
+                    key: { _ in false }))
                 ExternalDisplayModel.shared.setScrollPage(true, by: id)
             }
             .onDisappear {
@@ -242,9 +238,7 @@ private struct QKeyList: ViewModifier {
             open: { if let e = selected { onOpen(e) } },
             clear: { if index != nil, !selectsAutomatically { index = nil } else { KeyCommandRouter.shared.onBack?() } },
             key: { k in
-                // The terminal's j/k: down and up, as the arrows.
-                if k == "j" { move(1); return true }
-                if k == "k" { move(-1); return true }
+                // No j/k (Dan, 8 Dec): ↑/↓ move, and `j` is the Journal from a list too.
                 if listLetter?(k) == true { return true }
                 guard let e = selected else { return false }
                 return letter(e, k)

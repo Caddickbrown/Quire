@@ -205,8 +205,6 @@ struct RetimeSheet: View {
             date = calendar.date(byAdding: .minute, value: -15, to: date) ?? date
         case "=", "+":
             date = calendar.date(byAdding: .minute, value: 15, to: date) ?? date
-        case "j": move(days: 7)
-        case "k": move(days: -7)
         default: break
         }
         error = nil

@@ -130,7 +130,7 @@ struct ExternalDisplayRoot: View {
     /// Which keys are live right now. Shown on the monitor because the phone is
     /// dimmed; the same keys as the terminal app. The rule: exactly the keys that
     /// work, so the monitor's own (⌥⌘…) are on every page, `?` wherever a letter
-    /// isn't typed into something, and j/k beside the arrows they double.
+    /// isn't typed into something.
     /// The Journal's own keys: starred only, and the split journals either side.
     private var journalKeys: [ShortcutHint] {
         [.init(key: "s", label: "Starred")]
@@ -151,7 +151,7 @@ struct ExternalDisplayRoot: View {
             return answer + [help, display]
         }
         if datePicker.isOpen {
-            let move: [ShortcutHint] = [.init(key: "←→", label: "Day"), .init(key: "↑↓ j k", label: "Week"), .init(key: "[ ]", label: "Month"),
+            let move: [ShortcutHint] = [.init(key: "←→", label: "Day"), .init(key: "↑↓", label: "Week"), .init(key: "[ ]", label: "Month"),
                     .init(key: "t", label: "Today"), .init(key: "- =", label: "15 min"), .init(key: "0-9", label: "Type time")]
             let digit: [ShortcutHint] = datePicker.typed.isEmpty ? [] : [.init(key: "⌫", label: "A digit")]
             let finish: [ShortcutHint] = [.init(key: "↩", label: "Set"), .init(key: "⎋", label: "Cancel"), help, display]
@@ -162,12 +162,12 @@ struct ExternalDisplayRoot: View {
         // page beneath, so only these work until it is closed.
         if model.isCovered {
             // The phone's Settings page scrolls from the keyboard.
-            let scroll: [ShortcutHint] = model.scrollPages.isEmpty ? [] : [.init(key: "↑↓ j k", label: "Scroll")]
+            let scroll: [ShortcutHint] = model.scrollPages.isEmpty ? [] : [.init(key: "↑↓", label: "Scroll")]
             return scroll + [DeskEscape.sheet.hint, help, display]
         }
         let menu = ShortcutHint(key: "⌘K", label: "Menu")
         if settings.isOpen {
-            let rows: [ShortcutHint] = [.init(key: "↑↓ j k", label: "Move"), .init(key: "↩", label: "Change"), .init(key: ",", label: "Close"),
+            let rows: [ShortcutHint] = [.init(key: "↑↓", label: "Move"), .init(key: "↩", label: "Change"), .init(key: ",", label: "Close"),
                                         .init(key: "⎋", label: "Close")]
             return rows + [help, menu, display]
         }
@@ -175,7 +175,7 @@ struct ExternalDisplayRoot: View {
         // it isn't listed (the Inbox's own `r`, a random draft, is its list's).
         let random: [ShortcutHint] = (model.store?.archiveEntries.isEmpty ?? true) ? [] : [.init(key: "r", label: "Random")]
         // The root's letters work from lists and open entries too.
-        let go = ShortcutHint(key: "n i l /", label: "New Inbox Look Search")
+        let go = ShortcutHint(key: "n i j l /", label: "New Inbox Journal Look Search")
         let tail: [ShortcutHint] = [.init(key: ",", label: "Settings"), help, menu, display]
         switch model.content {
         case .idle:
@@ -187,13 +187,12 @@ struct ExternalDisplayRoot: View {
             return first + random + rest
         case .browsing(let listTitle, let rows, _, _, _):
             // An empty list has nothing for the row keys to act on, and leaves
-            // its letters to the root: `j` is the Journal again, not "down".
+            // its letters to the root.
             if rows.isEmpty, listTitle != "Search" {
-                let go: ShortcutHint = .init(key: "n i j l /", label: "New Inbox Journal Look Search")
                 return [DeskEscape.list.hint] + random + (listTitle == "Journal" ? journalKeys : []) + [go] + tail
             }
             // Esc goes home from any list; Search is a sheet, so it closes that first.
-            let base: [ShortcutHint] = [.init(key: "↑↓ j k", label: "Move"), .init(key: "↩", label: "Open"),
+            let base: [ShortcutHint] = [.init(key: "↑↓", label: "Move"), .init(key: "↩", label: "Open"),
                                         (listTitle == "Search" ? DeskEscape.sheet : DeskEscape.list).hint]
             switch listTitle {
             case "Inbox":
@@ -237,7 +236,7 @@ struct ExternalDisplayRoot: View {
         case .reading(_, _, let text, _, let isDraft):
             let move: ShortcutHint = isDraft ? .init(key: "f", label: "File") : .init(key: "u", label: "Inbox")
             let plays = MediaLinks.paths(in: text).contains { MediaKind(path: $0) != .image }
-            let first: [ShortcutHint] = [.init(key: "↑↓ j k", label: "Scroll"), .init(key: "e", label: "Edit")]
+            let first: [ShortcutHint] = [.init(key: "↑↓", label: "Scroll"), .init(key: "e", label: "Edit")]
                 + (plays ? [.init(key: "space", label: playback.current == nil ? "Play" : "Stop")] : [])
             let rest: [ShortcutHint] = [move, .init(key: "*", label: "Star"),
                     .init(key: "t", label: "Time"), .init(key: "d", label: "Delete"), DeskEscape.entry.hint, go]

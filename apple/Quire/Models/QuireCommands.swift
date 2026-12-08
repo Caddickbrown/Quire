@@ -461,7 +461,7 @@ struct QuireCommandState: Equatable {
         ("⌘K", "The menu: do anything, or go anywhere"), ("⎋", "Back, or Today"),
         ("i", "Inbox"), ("j", "Journal"), ("l", "Look back"), ("/", "Search"), (",", "Settings"),
         ("n", "New draft"), ("r", "A random entry"), ("p", "Another prompt (Today)"),
-        ("↑↓ j k", "Move in a list"), ("↩", "Open, or write"), ("e", "Edit"), ("*", "Star or unstar"),
+        ("↑↓", "Move in a list"), ("↩", "Open, or write"), ("e", "Edit"), ("*", "Star or unstar"),
         ("f", "File a draft"), ("u", "Return to the Inbox"), ("t", "Change date and time"), ("d", "Ask before an entry goes"),
         ("s", "Starred entries only (Journal)"), ("[ ]", "The journal before or after (Journal)"),
         ("space", "Play the voice note or video (an open entry)"),

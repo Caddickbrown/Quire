@@ -188,7 +188,7 @@ struct ReaderScreen: View {
         ExternalDisplayModel.shared.pageScroll.step(direction)
     }
 
-    /// The terminal app's keys for an open entry: ↑/↓ or j/k scroll, e edit, * star,
+    /// The terminal app's keys for an open entry: ↑/↓ scroll, e edit, * star,
     /// f file, u return to the inbox, t date and time, d delete, Esc back to the list
     /// it came from, with or without a monitor. The list keeps its selection, and its
     /// own Esc goes on to Today.
@@ -198,8 +198,6 @@ struct ReaderScreen: View {
             clear: { close() },
             key: { k in
                 switch k {
-                case "j": scroll(1); return true
-                case "k": scroll(-1); return true
                 case "e": onEdit(current); return true
                 case "*": store.toggleStar(entry, source: ref.source); refresh(); return true
                 case "f": if isDraft { file() }; return isDraft

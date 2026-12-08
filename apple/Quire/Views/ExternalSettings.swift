@@ -4,7 +4,7 @@
 //
 //  Settings on the monitor. With the phone dimmed and a keyboard attached,
 //  `,` opens this list on the external display instead of a sheet on the phone:
-//  ↑/↓ (or j/k) move, ↵ changes the row, `,` or Esc closes. Dark mode, themes,
+//  ↑/↓ move, ↵ changes the row, `,` or Esc closes. Dark mode, themes,
 //  text size, key hints, dimming and a backup are all one key away.
 //
 
@@ -46,8 +46,6 @@ import SwiftUI
             key: { [weak self] k in
                 switch k {
                 case ",": self?.close()
-                case "j": self?.move(1)
-                case "k": self?.move(-1)
                 default: break
                 }
                 return true

@@ -141,7 +141,7 @@ struct ExternalRow: Equatable, Identifiable {
         if covered { if !coveredBy.contains(id) { coveredBy.insert(id) } }
         else if coveredBy.contains(id) { coveredBy.remove(id) }
     }
-    /// Pages with no rows that ↑/↓ and j/k scroll (`qKeyScroll`: Settings on the
+    /// Pages with no rows that ↑/↓ scroll (`qKeyScroll`: Settings on the
     /// phone). Under a covering sheet those keys work too, and are listed.
     @Published private(set) var scrollPages: Set<UUID> = []
     func setScrollPage(_ on: Bool, by id: UUID) {

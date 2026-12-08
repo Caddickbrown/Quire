@@ -67,9 +67,10 @@ final class MonitorUITests: XCTestCase {
     }
 
     /// One key map in every theme, hidden mode (the monitor dressed as VS Code)
-    /// included: there is no per-theme map. ↑/↓ and j/k step through the Inbox
-    /// and back, the hint bar lists them, and the first ↑/↓ from Today lands on
-    /// the Journal's first or last entry (it used to land on the second, or stay
+    /// included: there is no per-theme map. ↑/↓ step through the Inbox and
+    /// back (j/k don't: j is the Journal, k does nothing), the hint bar lists
+    /// them, and the first ↑/↓ from Today lands on the Journal's first or last
+    /// entry (it used to land on the second, or stay
     /// on the first, in every theme). Hidden mode has no "1 of 3" to read, so
     /// there the Explorer's selected file is followed instead.
     func testOneKeyMapInEveryTheme() {
@@ -85,10 +86,13 @@ final class MonitorUITests: XCTestCase {
             if theme != "vscode" { XCTAssertTrue(position(2).exists, "\(theme): ↓ goes to 2") }
             press(.upArrow)
             XCTAssertEqual(place(theme), first, "\(theme): ↑ comes back")
-            type("j")
-            XCTAssertEqual(place(theme), second, "\(theme): j is ↓, as everywhere")
+            // No j/k (Dan, 8 Dec): k does nothing in a list, and j is the Journal.
             type("k")
-            XCTAssertEqual(place(theme), first, "\(theme): k is ↑")
+            XCTAssertEqual(place(theme), first, "\(theme): k no longer moves")
+            XCTAssertTrue(position(1).exists || theme == "vscode", "\(theme): k leaves the Inbox on 1")
+            type("j")
+            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'Starred'")).firstMatch.waitForExistence(timeout: 5),
+                          "\(theme): j opens the Journal (its hint bar lists s Starred), not ↓")
             app.terminate()
 
             launch(theme: theme, tab: "today")

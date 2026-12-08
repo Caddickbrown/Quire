@@ -3,7 +3,7 @@
 use crate::editor::{text_between, word_span, Editor, Pos, VisualRow};
 use crate::ui::{body_rows, BodyRow};
 use crate::paste::{self, Clip};
-use crate::theme::{truecolor, Palette};
+use crate::theme::{Colours, Palette};
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use quire_core::media;
 use quire_core::prompts;
@@ -222,6 +222,8 @@ pub struct App {
     pub height: u16,
     /// Mouse capture on (F2 toggles it; `terminalMouse` in settings.json).
     pub mouse: bool,
+    /// Settings › Colours (`terminalColours` in settings.json).
+    pub colours: Colours,
     pub hits: RefCell<Vec<(Rect, Hit)>>,
     /// Where the pointer last was, for highlighting what a click would hit.
     pub hover: Option<(u16, u16)>,
@@ -342,7 +344,8 @@ pub struct Sel {
 impl App {
     pub fn new(j: Journal, settings: Settings, split_tags: Vec<String>, theme_id: &str) -> App {
         let theme = themes::theme(theme_id);
-        let pal = Palette::from_theme(&theme, truecolor());
+        let colours = Colours::from_setting(settings.ui_str("terminalColours").as_deref());
+        let pal = Palette::from_theme(&theme, colours.truecolor());
         let today = stats::today();
         let year: i32 = today[..4].parse().unwrap_or(2026);
         let mouse = settings.ui_bool("terminalMouse").unwrap_or(true);
@@ -376,6 +379,7 @@ impl App {
             width: 100,
             height: 30,
             mouse,
+            colours,
             hits: RefCell::new(Vec::new()),
             last_check: Instant::now(),
             fingerprint: None,
@@ -1448,7 +1452,7 @@ impl App {
             KeyCode::Esc | KeyCode::Char('q') => self.back(),
             KeyCode::Left | KeyCode::Char('h') => self.nav_mut().col = self.nav().col.saturating_sub(1),
             KeyCode::Right => self.nav_mut().col = (self.nav().col + 1).min(3),
-            KeyCode::Up | KeyCode::Char('k') => self.browse_step(false),
+            KeyCode::Up => self.browse_step(false),
             KeyCode::Down => self.browse_step(true),
             // Read on through an entry longer than the pane. From the date
             // columns of a narrow window the first press brings the entries up.
@@ -1934,8 +1938,8 @@ impl App {
             }
             Modal::Restore(names, i) => match k.code {
                 KeyCode::Esc => self.modal = None,
-                KeyCode::Up | KeyCode::Left | KeyCode::Char('k') | KeyCode::Char('h') => *i = i.saturating_sub(1),
-                KeyCode::Down | KeyCode::Right | KeyCode::Char('j') | KeyCode::Char('l') => *i = (*i + 1).min(names.len().saturating_sub(1)),
+                KeyCode::Up | KeyCode::Left | KeyCode::Char('h') => *i = i.saturating_sub(1),
+                KeyCode::Down | KeyCode::Right | KeyCode::Char('l') => *i = (*i + 1).min(names.len().saturating_sub(1)),
                 KeyCode::Enter => {
                     if let Some(name) = names.get(*i).cloned() {
                         let text = format!("Restore {}? A safety copy is made first.", name);
@@ -2249,14 +2253,14 @@ impl App {
 
     // ----- settings -----
 
-    pub const SETTING_ROWS: usize = 24;
+    pub const SETTING_ROWS: usize = 25;
 
     /// Where each group of rows starts, with its heading.
-    pub const SETTING_GROUPS: [(usize, &'static str); 3] = [(0, "WRITING"), (6, "BACKUPS"), (11, "MAINTENANCE")];
+    pub const SETTING_GROUPS: [(usize, &'static str); 3] = [(0, "WRITING"), (7, "BACKUPS"), (12, "MAINTENANCE")];
 
     /// Rows that do something when pressed instead of stepping a value.
     pub fn setting_is_action(i: usize) -> bool {
-        i == 6 || i >= 9
+        i == 7 || i >= 10
     }
 
     /// The value shown for a row of the settings page.
@@ -2269,30 +2273,34 @@ impl App {
             2 => ("Timer", format!("{} minutes", self.settings.timer_minutes())),
             3 => ("Timer chime", onoff(self.settings.ui_bool("chime").unwrap_or(true))),
             4 => ("Mouse", onoff(self.mouse)),
-            5 => ("Data Saver", onoff(self.settings.data_saver)),
-            6 => ("Backup folder", self.settings.backup_dir.clone().unwrap_or_else(|| "not set".into())),
-            7 => ("Automatic backups", match self.settings.interval().as_str() {
+            5 => ("Colours", match self.colours {
+                Colours::Auto => format!("Automatic ({})", if self.colours.truecolor() { "full colour" } else { "256 colours" }),
+                c => c.label().to_string(),
+            }),
+            6 => ("Data Saver", onoff(self.settings.data_saver)),
+            7 => ("Backup folder", self.settings.backup_dir.clone().unwrap_or_else(|| "not set".into())),
+            8 => ("Automatic backups", match self.settings.interval().as_str() {
                 "daily" => "daily (24 hours)", "weekly" => "weekly (7 days)", "monthly" => "monthly (30 days)",
                 "change" => "on change (30s idle)", _ => "off",
             }.into()),
-            8 => ("Keep backups", format!("{} {}", self.settings.keep(), noun(self.settings.keep(), "copy", "copies"))),
-            9 => ("Back up now", if self.backup_result.is_some() { "running…".into() } else {
+            9 => ("Keep backups", format!("{} {}", self.settings.keep(), noun(self.settings.keep(), "copy", "copies"))),
+            10 => ("Back up now", if self.backup_result.is_some() { "running…".into() } else {
                 let last = self.last_backup().map(|t| format!("last {}", &t[..t.len().min(16)])).unwrap_or_else(go);
                 match &self.backup_note { Some(note) => format!("{} · {}", last, note), None => last }
             }),
-            10 => ("Restore a backup", go()),
-            11 => ("Clean up", go()),
-            12 => ("Sort inbox", go()),
-            13 => ("File all drafts", go()),
-            14 => ("Clear orphan media", go()),
-            15 => ("Export all", go()),
-            16 => ("Merge ex-split", go()),
-            17 => ("Compress media", if self.maintenance_running { "running…".into() } else { go() }),
-            18 => ("Review tags", go()),
-            19 => ("Rename tags", go()),
-            20 => ("Import markdown", go()),
-            21 => ("Import Day One", go()),
-            22 => ("File transfer.md", go()),
+            11 => ("Restore a backup", go()),
+            12 => ("Clean up", go()),
+            13 => ("Sort inbox", go()),
+            14 => ("File all drafts", go()),
+            15 => ("Clear orphan media", go()),
+            16 => ("Export all", go()),
+            17 => ("Merge ex-split", go()),
+            18 => ("Compress media", if self.maintenance_running { "running…".into() } else { go() }),
+            19 => ("Review tags", go()),
+            20 => ("Rename tags", go()),
+            21 => ("Import markdown", go()),
+            22 => ("Import Day One", go()),
+            23 => ("File transfer.md", go()),
             _ => ("Merge conflict copies", go()),
         }
     }
@@ -2308,7 +2316,7 @@ impl App {
                 let n = all.len() as i64;
                 let cur = all.iter().position(|t| t.id == self.theme_id).unwrap_or(0) as i64;
                 let t = &all[(cur + dir).rem_euclid(n) as usize];
-                self.pal = Palette::from_theme(t, truecolor());
+                self.pal = Palette::from_theme(t, self.colours.truecolor());
                 self.theme_id = t.id.clone();
                 let id = t.id.clone();
                 self.persist(|s| s.set_ui("theme", serde_json::Value::String(id.clone())));
@@ -2327,43 +2335,49 @@ impl App {
             }
             4 => self.toggle_mouse(),
             5 => {
+                self.colours = self.colours.step(dir);
+                self.pal = Palette::from_theme(&themes::theme(&self.theme_id), self.colours.truecolor());
+                let key = self.colours.key();
+                self.persist(|s| s.set_ui("terminalColours", serde_json::Value::String(key.into())));
+            }
+            6 => {
                 let on = !self.settings.data_saver;
                 self.persist(|s| s.data_saver = on);
             }
-            7 => {
+            8 => {
                 let intervals = quire_core::settings::INTERVALS;
                 let current = intervals.iter().position(|v| *v == self.settings.interval()).unwrap_or(0) as i64;
                 let value = intervals[(current + dir).rem_euclid(intervals.len() as i64) as usize].to_string();
                 self.persist(|s| s.backup_interval = Some(value.clone()));
                 self.backup_schedule.changed(Instant::now());
             }
-            8 => {
+            9 => {
                 let keep = (self.settings.keep() as i64 + dir).clamp(1, 50) as u32;
                 self.persist(|s| s.backup_keep = Some(keep));
             }
             _ if dir < 0 => {}
-            6 => {
+            7 => {
                 let cur = self.settings.backup_dir.clone().unwrap_or_default();
                 self.modal = Some(Modal::Input { label: "Backup folder", value: cur, ask: Ask::BackupDir });
             }
-            9 => self.run_backup(),
-            10 => self.open_restore(),
-            11 => self.modal = Some(Modal::Confirm { text: "Standardise punctuation, reorder and dedupe every day file?".into(), action: Confirm::Cleanup }),
-            12 => self.run_sort_inbox(),
-            13 => self.modal = Some(Modal::Confirm { text: "File every draft to its day?".into(), action: Confirm::FileAll }),
-            14 => self.modal = Some(Modal::Confirm { text: "Delete media no entry links to?".into(), action: Confirm::ClearOrphans }),
-            16 => self.modal = Some(Modal::Confirm { text: "Merge journals whose split tags are no longer configured?".into(), action: Confirm::MergeSplits }),
-            17 => self.modal = Some(Modal::Confirm { text: format!("Compress existing media and convert HEIC? Originals are kept {} days.", RECOVERY_DAYS), action: Confirm::CompressMedia }),
-            18 => {
+            10 => self.run_backup(),
+            11 => self.open_restore(),
+            12 => self.modal = Some(Modal::Confirm { text: "Standardise punctuation, reorder and dedupe every day file?".into(), action: Confirm::Cleanup }),
+            13 => self.run_sort_inbox(),
+            14 => self.modal = Some(Modal::Confirm { text: "File every draft to its day?".into(), action: Confirm::FileAll }),
+            15 => self.modal = Some(Modal::Confirm { text: "Delete media no entry links to?".into(), action: Confirm::ClearOrphans }),
+            17 => self.modal = Some(Modal::Confirm { text: "Merge journals whose split tags are no longer configured?".into(), action: Confirm::MergeSplits }),
+            18 => self.modal = Some(Modal::Confirm { text: format!("Compress existing media and convert HEIC? Originals are kept {} days.", RECOVERY_DAYS), action: Confirm::CompressMedia }),
+            19 => {
                 let groups = tag_review(&self.j);
                 if groups.is_empty() { self.toast("No similar tags found".into(), false); }
                 else { self.modal = Some(Modal::Tags(groups, 0)); }
             }
-            19 => self.modal = Some(Modal::Input { label: "Rename (old -> new)", value: String::new(), ask: Ask::RenameTag }),
-            20 => self.modal = Some(Modal::Input { label: "Markdown folder", value: String::new(), ask: Ask::ImportMarkdown }),
-            21 => self.modal = Some(Modal::Input { label: "Day One JSON", value: String::new(), ask: Ask::ImportDayOne }),
-            22 => self.modal = Some(Modal::Confirm { text: "File transfer.md into dated entries?".into(), action: Confirm::FileTransfer }),
-            23 => self.modal = Some(Modal::Confirm { text: "Merge sync conflict copies, keeping both versions' entries?".into(), action: Confirm::MergeConflicts }),
+            20 => self.modal = Some(Modal::Input { label: "Rename (old -> new)", value: String::new(), ask: Ask::RenameTag }),
+            21 => self.modal = Some(Modal::Input { label: "Markdown folder", value: String::new(), ask: Ask::ImportMarkdown }),
+            22 => self.modal = Some(Modal::Input { label: "Day One JSON", value: String::new(), ask: Ask::ImportDayOne }),
+            23 => self.modal = Some(Modal::Confirm { text: "File transfer.md into dated entries?".into(), action: Confirm::FileTransfer }),
+            24 => self.modal = Some(Modal::Confirm { text: "Merge sync conflict copies, keeping both versions' entries?".into(), action: Confirm::MergeConflicts }),
             _ => {
                 let home = dirs::home_dir().unwrap_or_default();
                 let dest = home.join(format!("quire-export-{}.md", &now_local()[..10]));
@@ -2664,8 +2678,8 @@ impl App {
         let last = Self::SETTING_ROWS - 1;
         match k.code {
             KeyCode::Esc | KeyCode::Char('q') => self.back(),
-            KeyCode::Up | KeyCode::Char('k') => self.settings_i = self.settings_i.saturating_sub(1),
-            KeyCode::Down | KeyCode::Char('j') => self.settings_i = (self.settings_i + 1).min(last),
+            KeyCode::Up => self.settings_i = self.settings_i.saturating_sub(1),
+            KeyCode::Down => self.settings_i = (self.settings_i + 1).min(last),
             KeyCode::Left | KeyCode::Char('h') => self.adjust_setting(self.settings_i, -1),
             KeyCode::Right | KeyCode::Char('l') | KeyCode::Enter | KeyCode::Char(' ') => self.adjust_setting(self.settings_i, 1),
             _ => {}
@@ -3166,6 +3180,82 @@ mod tests {
 
     fn press(a: &mut App, code: KeyCode) {
         a.handle_key(KeyEvent::from(code));
+    }
+
+    /// A settings folder of the tests' own, for tests that save a setting:
+    /// never the real settings, however the tests were started.
+    fn test_config() -> &'static tempfile::TempDir {
+        static CONFIG: std::sync::OnceLock<tempfile::TempDir> = std::sync::OnceLock::new();
+        CONFIG.get_or_init(|| {
+            let dir = tempfile::tempdir().unwrap();
+            std::env::set_var(CONFIG_DIR_ENV, dir.path());
+            dir
+        })
+    }
+
+    /// Settings › Colours steps Automatic → Full colour → 256 colours, saves
+    /// `terminalColours`, and redraws the palette at once; a saved choice is
+    /// read back on the next start.
+    #[test]
+    fn the_colours_setting() {
+        test_config();
+        let d = tempfile::tempdir().unwrap();
+        let mut a = app_in(d.path(), Settings::default());
+        a.screen = Screen::Settings;
+        assert_eq!(a.setting_value(5).0, "Colours");
+        assert!(a.setting_value(5).1.starts_with("Automatic ("));
+        a.settings_i = 5;
+        press(&mut a, KeyCode::Right);
+        assert_eq!((a.colours, a.setting_value(5).1.as_str()), (Colours::Full, "Full colour"));
+        assert!(matches!(a.pal.bg, ratatui::style::Color::Rgb(..)));
+        press(&mut a, KeyCode::Right);
+        assert_eq!((a.colours, a.setting_value(5).1.as_str()), (Colours::Indexed, "256 colours"));
+        assert!(matches!(a.pal.bg, ratatui::style::Color::Indexed(_)));
+        assert_eq!(a.settings.ui_str("terminalColours").as_deref(), Some("256"));
+        let b = app_in(d.path(), a.settings.clone());
+        assert_eq!(b.colours, Colours::Indexed);
+        assert!(matches!(b.pal.bg, ratatui::style::Color::Indexed(_)));
+        press(&mut a, KeyCode::Left);
+        assert_eq!(a.colours, Colours::Full);
+    }
+
+    /// j and k don't move (Dan, 8 Dec): only ↑ ↓ do, in Settings, the Journal
+    /// and the restore list. j is still the Journal from Today.
+    #[test]
+    fn j_and_k_do_not_move() {
+        let d = tempfile::tempdir().unwrap();
+        let j = Journal::open(d.path());
+        j.new_draft("2026-03-04 10:00:00", "One", false, "a").unwrap();
+        j.new_draft("2026-03-04 11:00:00", "Two", false, "b").unwrap();
+        let mut a = app_in(d.path(), Settings::default());
+        a.screen = Screen::Settings;
+        a.settings_i = 2;
+        press(&mut a, KeyCode::Char('j'));
+        press(&mut a, KeyCode::Char('k'));
+        press(&mut a, KeyCode::Char('k'));
+        assert_eq!(a.settings_i, 2, "j/k leave the setting chosen");
+        press(&mut a, KeyCode::Down);
+        assert_eq!(a.settings_i, 3);
+        press(&mut a, KeyCode::Up);
+        assert_eq!(a.settings_i, 2);
+        a.screen = Screen::Inbox;
+        a.nav_mut().col = 3;
+        let first = a.browse_sel().entry.map(|e| e.title);
+        press(&mut a, KeyCode::Down);
+        let second = a.browse_sel().entry.map(|e| e.title);
+        assert_ne!(first, second, "↓ moves");
+        press(&mut a, KeyCode::Char('k'));
+        assert_eq!(a.browse_sel().entry.map(|e| e.title), second, "k does not");
+        a.modal = Some(Modal::Restore(vec!["a".into(), "b".into()], 0));
+        press(&mut a, KeyCode::Char('j'));
+        assert!(matches!(a.modal, Some(Modal::Restore(_, 0))), "j does not move the restore list");
+        press(&mut a, KeyCode::Down);
+        assert!(matches!(a.modal, Some(Modal::Restore(_, 1))));
+        a.modal = None;
+        a.screen = Screen::Today;
+        a.stack.clear();
+        press(&mut a, KeyCode::Char('j'));
+        assert_eq!(a.screen, Screen::Browse, "j on Today is the Journal");
     }
 
     fn ctrl(a: &mut App, c: char) {
@@ -3726,7 +3816,7 @@ mod tests {
         assert_eq!(a.entries.len(), 1);
         // Settings: ↵ on a maintenance row asks; ↵ again does not run it.
         a.screen = Screen::Settings;
-        a.settings_i = 13;
+        a.settings_i = 14;
         press(&mut a, KeyCode::Enter);
         assert!(confirm_text(&a).contains("File every draft"));
         press(&mut a, KeyCode::Enter);
@@ -4023,13 +4113,7 @@ mod tests {
     /// its own "last backup", and never touches the settings' journal's.
     #[test]
     fn another_journal_has_its_own_backup_folder_and_time() {
-        static CONFIG: std::sync::OnceLock<tempfile::TempDir> = std::sync::OnceLock::new();
-        let config = CONFIG.get_or_init(|| {
-            let dir = tempfile::tempdir().unwrap();
-            // Never the real settings, however the tests were started.
-            std::env::set_var(CONFIG_DIR_ENV, dir.path());
-            dir
-        });
+        let config = test_config();
         let d = tempfile::tempdir().unwrap();
         let backups = tempfile::tempdir().unwrap();
         let settings = Settings { backup_dir: Some(backups.path().display().to_string()), last_backup: Some("2026-01-01 00:00:00".into()), ..Settings::default() };
