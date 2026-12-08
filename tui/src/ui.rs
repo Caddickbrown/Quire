@@ -1617,8 +1617,9 @@ mod tests {
 
     /// Dan, 8 Dec: both columns drew the same ▌ on their selected row and only
     /// bold told them apart. The column with focus has `▸ NAME` underlined and
-    /// its selection as a reversed block behind the bar; the others a dim `›`
-    /// and no fill. Reverse video, underline and the glyphs carry it with no
+    /// its selection as a reversed block behind an accent bar; the others keep
+    /// a plain ink bar on their selection with no fill (a bar read better
+    /// than `›`, Dan 8 Dec). Reverse video, underline and the glyphs carry it with no
     /// colour at all, so it holds in a plain theme as in a coloured one, in 24
     /// bits and in 256.
     #[test]
@@ -1651,22 +1652,23 @@ mod tests {
                     assert!(hon.add_modifier.contains(Modifier::UNDERLINED | Modifier::BOLD), "{ctx}");
                     assert!(!hoff.add_modifier.contains(Modifier::UNDERLINED), "{ctx}");
                     assert_ne!(hon.fg, hoff.fg, "{ctx}: the headers are the same colour");
-                    // Selected rows: a reversed block behind ▌, against a dim › and no fill.
+                    // Selected rows: a reversed block behind ▌, against a plain ink ▌ and no fill.
                     let (xon, xoff) = (find(&b, sel, on.1), find(&b, sel, off.1));
                     let (son, soff) = (b[(xon, sel)].style(), b[(xoff, sel)].style());
                     assert!(son.add_modifier.contains(Modifier::REVERSED), "{ctx}: {son:?}");
                     assert!(!soff.add_modifier.contains(Modifier::REVERSED), "{ctx}: {soff:?}");
                     assert_eq!(b[(xon - 2, sel)].symbol(), "▌", "{ctx}: {}", row(&b, sel));
-                    assert_eq!(b[(xoff - 2, sel)].symbol(), "›", "{ctx}: {}", row(&b, sel));
+                    assert_eq!(b[(xoff - 2, sel)].symbol(), "▌", "{ctx}: {}", row(&b, sel));
+                    assert_eq!(b[(xoff - 2, sel)].style().fg, Some(app.pal.fg), "{ctx}: the unfocused bar is in the ink");
+                    assert_eq!(b[(xon - 2, sel)].style().fg, Some(app.pal.accent), "{ctx}: the focused bar is in the accent");
                     assert_eq!(soff.bg, Some(app.pal.bg), "{ctx}: the unfocused selection has no fill");
-                    assert_eq!(row(&b, sel).matches('▌').count(), 1, "{ctx}: one bar on screen: {}", row(&b, sel));
                     // In the colours as drawn (REVERSED swaps them), the block is
                     // the accent and its text is not.
                     assert_eq!((son.bg, son.fg), (Some(app.pal.on_accent), Some(app.pal.accent)), "{ctx}");
                     assert_ne!(app.pal.on_accent, app.pal.accent, "{ctx}");
                 }
                 // On the entries: their date header and title row take the focus,
-                // and the day column keeps only its dim mark.
+                // and the day column keeps only its plain bar.
                 app.browse.col = 3;
                 let mut terminal = Terminal::new(TestBackend::new(110, 14)).unwrap();
                 terminal.draw(|frame| draw(frame, &mut app)).unwrap();
@@ -1674,7 +1676,8 @@ mod tests {
                 assert!(row(&b, 3).contains("▸ 2026-12-11") && !row(&b, 3).contains("▸ DAY"), "{ctx}: {}", row(&b, 3));
                 let x = find(&b, 5, "Frost");
                 assert!(b[(x, 5)].style().add_modifier.contains(Modifier::REVERSED), "{ctx}");
-                assert_eq!(b[(find(&b, 5, "Fri 11") - 2, 5)].symbol(), "›", "{ctx}: {}", row(&b, 5));
+                assert_eq!(b[(find(&b, 5, "Fri 11") - 2, 5)].symbol(), "▌", "{ctx}: {}", row(&b, 5));
+                assert!(!b[(find(&b, 5, "Fri 11"), 5)].style().add_modifier.contains(Modifier::REVERSED), "{ctx}");
             }
         }
     }

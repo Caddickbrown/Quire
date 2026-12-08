@@ -165,9 +165,11 @@ impl Palette {
     pub fn focus_bar(&self) -> (&'static str, Style) {
         ("▌", Style::default().fg(self.accent).bg(self.bg))
     }
-    /// The selection in a column without focus: only a dim mark, no fill.
+    /// The selection in a column without focus: the same bar in the ink
+    /// colour, with no fill behind the row (Dan, 8 Dec: a bar reads better
+    /// than `›`). Focus is still the accent bar plus the solid block.
     pub fn unfocused_mark(&self) -> (&'static str, Style) {
-        ("›", Style::default().fg(self.dim))
+        ("▌", Style::default().fg(self.fg))
     }
     /// A column's header when it has focus: `▸ ` and the name, in the accent,
     /// bold and underlined, so it reads without colour too.
