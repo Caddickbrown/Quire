@@ -836,6 +836,7 @@ dependencies = [
  "crossterm_winapi",
  "derive_more",
  "document-features",
+ "filedescriptor",
  "mio 1.2.4",
  "parking_lot",
  "rustix",

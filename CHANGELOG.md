@@ -30,6 +30,7 @@ are recorded here. The format follows [Keep a Changelog](https://keepachangelog.
 - **Apple**: "ink only" images (two-colour looks exported by BestShot: ink on transparent paper, marked by a PNG `tEXt` chunk `quire-ink`, a GIF comment `quire-ink=1` or a name ending `.ink.png` / `.ink.gif`) are drawn in the theme's ink, so they change with light and dark, stills and GIFs alike. They are stored byte for byte (named `….ink.png` / `….ink.gif`) and never recompressed.
 
 ### Fixed
+- **Terminal**: closing the terminal window lets Quire and `jnl` exit instead of leaving a process consuming CPU.
 - **Apple**: with a monitor, the first ↓ from Today selects the Journal's first entry and the first ↑ its last, in every theme. ↓ landed on the second entry and ↑ stayed on the first, because the list already counted the row the monitor showed as selected.
 - **Apple**: with a monitor, the first ↓ in a list moves off the row the monitor shows as selected, in every theme. The monitor showed the first row selected before the list had adopted it, so the first ↓ only adopted that row and seemed to do nothing, and ↩ and the row's letters did nothing until an arrow was pressed.
 - **Apple**: on the monitor, a page being read keeps the line spacing it had while it was written, in every theme. The reader set a wrapped paragraph's lines almost touching, so an entry looked as if it had lost its spacing as soon as an edit ended.
