@@ -36,6 +36,7 @@ are recorded here. The format follows [Keep a Changelog](https://keepachangelog.
 - **Terminal**: the column you are in is unmistakable in the Journal and the Inbox. Its header reads `▸ DAY` in the accent, bold and underlined, and its selected row is a solid reversed block behind the ▌ bar; the other columns dim their headers and mark their pick with a dim `›`, with no bar and no fill. The rules either side of the focused column are brighter. Reverse video, underline and the marks carry it without colour, in every theme and in 16-colour terminals. The entries pane follows the same rule. Keys are unchanged.
 
 ### Fixed
+- **Terminal**: closing the terminal window lets Quire and `jnl` exit instead of leaving a process consuming CPU.
 - **Apple**: with a monitor, the first ↓ from Today selects the Journal's first entry and the first ↑ its last, in every theme. ↓ landed on the second entry and ↑ stayed on the first, because the list already counted the row the monitor showed as selected.
 - **Apple**: with a monitor, the first ↓ in a list moves off the row the monitor shows as selected, in every theme. The monitor showed the first row selected before the list had adopted it, so the first ↓ only adopted that row and seemed to do nothing, and ↩ and the row's letters did nothing until an arrow was pressed.
 - **Apple**: on the monitor, a page being read keeps the line spacing it had while it was written, in every theme. The reader set a wrapped paragraph's lines almost touching, so an entry looked as if it had lost its spacing as soon as an edit ended.
