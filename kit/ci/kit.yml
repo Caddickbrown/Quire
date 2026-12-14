@@ -4,11 +4,9 @@
 name: kit
 
 on:
-  # Staged (ci-quiet-19nov): a v* tag or a manual run, not every push.
+  # Only a v* tag or a manual run, never every push or PR (Dan, 14 Dec).
   push:
     tags: ['v*']
-  pull_request:
-    paths-ignore: ['docs/**', '**.md']
   workflow_dispatch:
 
 concurrency:
@@ -19,8 +17,8 @@ jobs:
   kit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: The kit copy is unedited
