@@ -111,7 +111,7 @@ import SwiftUI
         var backupValue = "Not set up"
         if let store {
             if store.backupRunning { backupValue = "Running…" }
-            else if store.backupFolderName == nil { backupValue = "Choose a folder on the phone" }
+            else if store.backupFolderName == nil { backupValue = "Choose a folder on the \(DeviceName.name)" }
             else if let last = store.lastBackupAt {
                 backupValue = "Last " + last.formatted(date: .abbreviated, time: .shortened)
             } else { backupValue = "Never" }
@@ -135,7 +135,7 @@ import SwiftUI
             Item(id: "hints", title: "Key hints on the monitor", value: hints ? "On" : "Off") {
                 ShortcutHints.toggle()
             },
-            Item(id: "dim", title: "Dim the phone screen", value: dim ? "On" : "Off") {
+            Item(id: "dim", title: "Dim the \(DeviceName.name) screen", value: dim ? "On" : "Off") {
                 self.defaults.set(!dim, forKey: ExternalDisplayModel.autoDimKey)
                 ExternalDisplayModel.shared.autoDimPreferenceChanged()
             },

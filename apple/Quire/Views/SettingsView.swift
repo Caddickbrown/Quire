@@ -442,7 +442,7 @@ struct SettingsView: View {
             if shows(.display) {
             Section {
                 Picker("Theme", selection: $externalThemeRaw) {
-                    Text("Same as phone").tag(ExternalTheme.followPhone)
+                    Text("Same as \(DeviceName.name)").tag(ExternalTheme.followPhone)
                     ForEach(ExternalTheme.all) { Text($0.name).tag($0.id) }
                     Text(ExternalTheme.vsCodeName).tag(ExternalTheme.vsCode)
                 }

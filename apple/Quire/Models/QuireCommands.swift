@@ -12,6 +12,21 @@
 
 import Foundation
 
+/// What to call this device in text: "iPhone", "iPad" or "Mac" (App Kit GUIDE › General, 15 Dec).
+enum DeviceName {
+    static var name: String {
+        if ProcessInfo.processInfo.isiOSAppOnMac || ProcessInfo.processInfo.isMacCatalystApp { return "Mac" }
+        #if os(iOS)
+        var info = utsname(); uname(&info)
+        let machine = withUnsafeBytes(of: &info.machine) { String(decoding: $0.prefix(while: { $0 != 0 }), as: UTF8.self) }
+        let model: String = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] ?? machine
+        return model.hasPrefix("iPad") ? "iPad" : "iPhone"
+        #else
+        return "Mac"
+        #endif
+    }
+}
+
 /// One key prompt: the glyph and what it does.
 struct ShortcutHint: Identifiable, Equatable {
     let key: String
@@ -640,15 +655,15 @@ struct QuireCommandList: CommandList {
         // The pickers and the camera are the phone's own screens: chosen on the monitor, it says to finish there.
         func phone(_ id: String, _ title: String, _ symbol: String, _ action: QuireComposerAction, _ synonyms: [String],
                    _ there: String) -> Row {
-            Row("composer." + id, title, detail: s.monitorShows ? "On the phone" : nil, symbol: symbol,
+            Row("composer." + id, title, detail: s.monitorShows ? "On the \(DeviceName.name)" : nil, symbol: symbol,
                 step: .run(.composer(action)), synonyms: synonyms + ["attach"], context: named,
                 onPhone: s.monitorShows ? there : nil)
         }
         out += [phone("photoLibrary", "Attach from Photos", "photo.on.rectangle", .photoLibrary, ["picture", "image", "library"],
-                      "Choose the photo or video on the phone."),
-                phone("takePhoto", "Take a photo", "camera", .takePhoto, ["camera", "picture"], "Take the photo with the phone."),
-                phone("video", "Record a video", "video", .video, ["film", "movie", "camera"], "Record the video with the phone."),
-                phone("file", "Attach a file", "paperclip", .file, ["document", "attachment"], "Choose the file on the phone.")]
+                      "Choose the photo or video on the \(DeviceName.name)."),
+                phone("takePhoto", "Take a photo", "camera", .takePhoto, ["camera", "picture"], "Take the photo with the \(DeviceName.name)."),
+                phone("video", "Record a video", "video", .video, ["film", "movie", "camera"], "Record the video with the \(DeviceName.name)."),
+                phone("file", "Attach a file", "paperclip", .file, ["document", "attachment"], "Choose the file on the \(DeviceName.name).")]
         if !s.media.isEmpty {
             let choices = sortedMedia(s).map { m in
                 Row("attach." + m.path, m.name, detail: mediaDetail(m), symbol: mediaSymbol(m.kind),
@@ -984,7 +999,7 @@ struct QuireCommandList: CommandList {
     // MARK: The monitor
 
     private static func monitor(_ m: QuireCommandState.Monitor, _ s: QuireCommandState) -> [Row] {
-        let themes = [QuireCommandState.Theme(id: QuireCommandState.followPhone, name: "Same as the phone")] + m.themes
+        let themes = [QuireCommandState.Theme(id: QuireCommandState.followPhone, name: "Same as the \(DeviceName.name)")] + m.themes
             + [QuireCommandState.Theme(id: QuireCommandState.vsCode, name: "VS Code (hidden)", dark: true)]
         let choices = themes.map { t in
             Row("m." + t.id, t.name, symbol: t.id == QuireCommandState.vsCode ? "chevron.left.forwardslash.chevron.right" : "display",
@@ -1017,7 +1032,7 @@ struct QuireCommandList: CommandList {
             Row.toggle("monitor.hints", isOn: m.hints, turnOn: "Show key hints on the monitor", turnOff: "Hide key hints",
                        detail: "⌥⌘H", symbol: "keyboard", action: .pref(QuirePrefKey.monitorHints, .bool(!m.hints)),
                        synonyms: ["shortcuts", "hint bar"]),
-            Row.toggle("monitor.dim", isOn: m.dim, turnOn: "Dim the phone screen", turnOff: "Stop dimming the phone",
+            Row.toggle("monitor.dim", isOn: m.dim, turnOn: "Dim the \(DeviceName.name) screen", turnOff: "Stop dimming the \(DeviceName.name)",
                        symbol: "sun.min", action: .pref(QuirePrefKey.dimPhone, .bool(!m.dim)), synonyms: ["brightness", "dark phone"]),
         ]
         if m.dim {
@@ -1025,7 +1040,7 @@ struct QuireCommandList: CommandList {
                 Row("dim.\(title)", title, symbol: "sun.min", step: .run(.pref(QuirePrefKey.dimLevel, .double(level))),
                     preview: .pref(QuirePrefKey.dimLevel, .double(level)), isCurrent: abs(m.dimLevel - level) < 0.005)
             }
-            out.append(Row("monitor.dimLevel", "Dim the phone to…", detail: "\(Int((m.dimLevel * 100).rounded()))%",
+            out.append(Row("monitor.dimLevel", "Dim the \(DeviceName.name) to…", detail: "\(Int((m.dimLevel * 100).rounded()))%",
                            symbol: "sun.min",
                            step: .pick(CommandPick(prompt: "How dim?", choices: levels,
                                                    revert: .pref(QuirePrefKey.dimLevel, .double(m.dimLevel)))),
@@ -1267,14 +1282,14 @@ struct QuireCommandList: CommandList {
         }
         // On the monitor these still open on the phone (a file picker, or a page the monitor doesn't draw), and the
         // monitor says to finish there.
-        let there = s.monitorShows ? "Finish in Settings on the phone." : nil
+        let there = s.monitorShows ? "Finish in Settings on the \(DeviceName.name)." : nil
         func page(_ id: String, _ title: String, _ to: String, _ symbol: String, _ synonyms: [String]) -> Row {
-            Row(id, title, detail: QuireCommandState.pages.first { $0.id == to }.map { (s.monitorShows ? "On the phone · " : "")
+            Row(id, title, detail: QuireCommandState.pages.first { $0.id == to }.map { (s.monitorShows ? "On the \(DeviceName.name) · " : "")
                     + "Settings › " + $0.title },
                 symbol: symbol, step: .run(.settingsPage(to)), synonyms: synonyms, onPhone: there)
         }
         return [
-            Row("settings.page", "Settings page…", detail: s.monitorShows ? "On the phone" : nil, symbol: "gearshape",
+            Row("settings.page", "Settings page…", detail: s.monitorShows ? "On the \(DeviceName.name)" : nil, symbol: "gearshape",
                 step: .pick(CommandPick(prompt: "Which page?", choices: choices)), synonyms: ["preferences", "options"],
                 onPhone: there),
             page("folder.choose", "Choose the journal folder…", "folder", "folder", ["location", "storage", "icloud", "default folder"]),

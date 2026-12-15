@@ -12,7 +12,7 @@ struct ExternalTheme: Decodable, Identifiable {
     /// Every monitor choice in cycle order.
     static var monitorIDs: [String] { [followPhone] + all.map(\.id) + [vsCode] }
     static func monitorName(_ id: String) -> String {
-        if id == followPhone { return "Same as phone" }
+        if id == followPhone { return "Same as \(DeviceName.name)" }
         if id == vsCode { return vsCodeName }
         return selected(id)?.name ?? "—"
     }

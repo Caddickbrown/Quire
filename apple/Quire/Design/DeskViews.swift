@@ -68,7 +68,7 @@ struct ExternalDisplayRoot: View {
                 q.pageColor.ignoresSafeArea()
                 if model.isPaused || appLock.showsVeil {
                     DeskNotice(title: appLock.showsVeil ? "Journal locked" : "Display paused",
-                               line: appLock.showsVeil ? "Unlock Quire on your phone to continue." : "⌥⌘P to resume",
+                               line: appLock.showsVeil ? "Unlock Quire on your \(DeviceName.name) to continue." : "⌥⌘P to resume",
                                metrics: metrics)
                 } else if let store = model.store {
                     VStack(spacing: 0) {

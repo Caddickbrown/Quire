@@ -235,7 +235,7 @@ private struct ThemePicker: View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 0) {
                 row(id: QuireTheme.auto, name: "Auto",
-                    detail: "Follows your phone: \(name(QuireTheme.autoID(dark: false))) by day, \(name(QuireTheme.autoID(dark: true))) at night",
+                    detail: "Follows your \(DeviceName.name): \(name(QuireTheme.autoID(dark: false))) by day, \(name(QuireTheme.autoID(dark: true))) at night",
                     swatch: nil)
                 // With auto chosen, which light look and which dark one it moves between.
                 if selected == QuireTheme.auto {
