@@ -114,6 +114,31 @@ final class MonitorUITests: XCTestCase {
         }
     }
 
+    func testExploreEdit() {
+        for theme in ["stipple-night"] {
+            launch(theme: theme)
+            _ = position(1).waitForExistence(timeout: 30)
+            type("e"); sleep(3)
+            let caret = app.otherElements["monitorCaret"]
+            func where_() -> String {
+                let st = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Ln '")).firstMatch
+                return (caret.exists ? "\(caret.frame)" : "nocaret") + (st.exists ? " " + st.label : "")
+            }
+            print("EXPLORE \(theme) start \(where_())")
+            press(.upArrow); sleep(1); print("EXPLORE \(theme) up1 \(where_())")
+            press(.upArrow); sleep(1); print("EXPLORE \(theme) up2 \(where_())")
+            shot("f-\(theme)-up2")
+            press(.leftArrow); press(.leftArrow); sleep(1); print("EXPLORE \(theme) left2 \(where_())")
+            press(.downArrow); sleep(1); print("EXPLORE \(theme) down1 \(where_())")
+            app.typeText("Q"); sleep(1); print("EXPLORE \(theme) typed \(where_())")
+            let t = app.textViews["monitorText"]
+            if t.exists, let v = t.value as? String, let r = v.range(of: "Q") { print("EXPLORE \(theme) Q at \(v.distance(from: v.startIndex, to: r.lowerBound)) of \(v.count)") }
+            shot("f-\(theme)-typed")
+            app.typeKey(.delete, modifierFlags: []); sleep(1)
+            app.terminate()
+        }
+    }
+
     // MARK: Helpers
 
     /// `theme` "vscode" is hidden mode: a monitor theme over the phone's Night.

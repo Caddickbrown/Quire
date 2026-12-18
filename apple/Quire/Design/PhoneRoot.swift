@@ -251,7 +251,9 @@ struct PhoneRoot: View {
         // were plugged in (screenshots; simulators have no second screen to hand).
         // Drawn at 1920×1080 and scaled to fit, as a monitor would show it.
         .overlay {
-            if Self.deskPreview != nil {
+            // `live` draws the monitor in a window of its own (`DeskPreviewWindow`),
+            // above the composer's full-screen page, as a real monitor's window is.
+            if Self.deskOverlay {
                 GeometryReader { geo in
                     let k = min(geo.size.width / 1920, geo.size.height / 1080)
                     ExternalDisplayRoot().frame(width: 1920, height: 1080).scaleEffect(k)
@@ -260,7 +262,7 @@ struct PhoneRoot: View {
                 .background(Color.black).ignoresSafeArea()
             }
         }
-        .task { if let mode = Self.deskPreview { await previewDesk(mode) } }
+        .task { await startDeskPreview() }
     }
 
     /// The shell, and the question about a page that never reached the journal.
@@ -290,6 +292,14 @@ struct PhoneRoot: View {
     }
 
     private static var deskPreview: String? { ProcessInfo.processInfo.environment["QUIRE_DESK"] }
+    /// Every preview but `live` is drawn over the app in place.
+    private static var deskOverlay: Bool { deskPreview.map { $0 != "live" } ?? false }
+
+    private func startDeskPreview() async {
+        guard let mode = Self.deskPreview else { return }
+        if mode == "live" { DeskPreviewWindow.show() }
+        await previewDesk(mode)
+    }
 
     private func previewDesk(_ mode: String) async {
         let model = ExternalDisplayModel.shared
@@ -1032,6 +1042,34 @@ struct PhoneRoot: View {
             }
         }
         select(10)
+    }
+}
+
+/// The monitor drawn over the whole app in a window of its own, for
+/// `QUIRE_DESK=live` (simulators have no second screen). A window rather than
+/// an overlay so the composer's full-screen page doesn't cover it, which hid the
+/// monitor's editor from the UI tests. Like the real one it is shown but never
+/// made key, and takes no touches, so the keyboard stays with the app.
+@MainActor enum DeskPreviewWindow {
+    private static var window: UIWindow?
+
+    static func show() {
+        guard window == nil, let scene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene }).first(where: { $0.session.role == .windowApplication }) else { return }
+        let root = GeometryReader { geo in
+            let k = min(geo.size.width / 1920, geo.size.height / 1080)
+            ExternalDisplayRoot().frame(width: 1920, height: 1080).scaleEffect(k)
+                .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .background(Color.black).ignoresSafeArea()
+        let host = UIHostingController(rootView: root)
+        host.view.backgroundColor = .black
+        let w = UIWindow(windowScene: scene)
+        w.rootViewController = host
+        w.windowLevel = .alert + 1
+        w.isUserInteractionEnabled = false
+        w.isHidden = false
+        window = w
     }
 }
 

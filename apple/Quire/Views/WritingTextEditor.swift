@@ -628,7 +628,8 @@ struct WritingTextEditor: UIViewRepresentable {
         let tv: UITextView = mirror ? MirrorTextView() : PastingTextView()
         let coordinator = context.coordinator
         tv.delegate = coordinator
-        tv.accessibilityIdentifier = identifier
+        // The monitor's copy is found by UI tests as "monitorText".
+        tv.accessibilityIdentifier = identifier ?? (mirror ? "monitorText" : nil)
         // VoiceOver said only "text field": which one, on a page with a title too.
         if !mirror { tv.accessibilityLabel = "Entry text" }
         tv.backgroundColor = .clear
@@ -641,7 +642,7 @@ struct WritingTextEditor: UIViewRepresentable {
             // The phone's ↑/↓ follow this view's lines (see PastingTextView).
             ExternalDisplayModel.shared.bodyLayout = { [weak tv] text in
                 guard let tv, tv.text == text else { return nil }
-                return tv
+                return MirrorLayoutProbe.shared.copy(of: tv)
             }
             // Nobody can touch the monitor; the view scrolls itself to the
             // caret instead. Selectable stays on — the caret geometry comes
@@ -720,6 +721,7 @@ struct WritingTextEditor: UIViewRepresentable {
         // of the text instead of the newest words hugging the bottom edge.
         let inset = tv.bounds.height * 0.45
         if tv.contentInset.bottom != inset { tv.contentInset.bottom = inset }
+        NSLog("QKDBG mirror %@ caret %d len %d w %.0f", "\(ObjectIdentifier(tv))", mirrorCaret ?? -1, (tv.text as NSString).length, tv.bounds.width)
         if let m = tv as? MirrorTextView {
             m.caretColor = UIColor(accent)
             m.caretIndex = mirrorCaret
@@ -1535,6 +1537,37 @@ extension UITextView {
     }
 }
 
+/// The monitor's text laid out again off screen, for ↑/↓ on the phone. The
+/// mirror itself answered every ↑ with the caret's own place (it can't be
+/// edited, and a read-only text view's `closestPosition(to:)` kept to where
+/// the caret was), so ↑ did nothing and ↓ only jumped to the end, in every
+/// theme but hidden mode, whose layout was already an off-screen view like
+/// this one (`VSBodyLayout`). Same text, attributes and width as the mirror,
+/// so the same line breaks.
+@MainActor final class MirrorLayoutProbe {
+    static let shared = MirrorLayoutProbe()
+
+    private let view: UITextView = {
+        let tv = UITextView(frame: .zero)
+        tv.textContainerInset = .zero
+        tv.textContainer.lineFragmentPadding = 0
+        tv.isScrollEnabled = false
+        return tv
+    }()
+
+    func copy(of mirror: UITextView) -> UITextView {
+        let width = mirror.textContainer.size.width > 0 && mirror.textContainer.size.width < 100_000
+            ? mirror.textContainer.size.width
+            : mirror.bounds.width - mirror.textContainerInset.left - mirror.textContainerInset.right
+        view.textContainerInset = .zero
+        view.textContainer.lineFragmentPadding = mirror.textContainer.lineFragmentPadding
+        view.frame = CGRect(x: 0, y: 0, width: width, height: 100_000)
+        view.textContainer.size = CGSize(width: width, height: .greatestFiniteMagnitude)
+        if !view.attributedText.isEqual(to: mirror.attributedText) { view.attributedText = mirror.attributedText }
+        return view
+    }
+}
+
 /// The text view behind the external display's live entry. A read-only
 /// UITextView draws no caret, so this draws its own — a bar in the accent
 /// colour at `caretIndex`, blinking like the real one — and scrolls to keep
@@ -1582,7 +1615,17 @@ final class MirrorTextView: UITextView {
         caretView.isHidden = true
         caretView.backgroundColor = caretColor
         caretView.layer.cornerRadius = 1
+        // Where the caret is on the monitor, for the UI tests (MonitorUITests).
+        caretView.isAccessibilityElement = true
+        caretView.accessibilityLabel = "Caret"
+        caretView.accessibilityIdentifier = "monitorCaret"
         addSubview(caretView)
+        // A drawn monitor (`QUIRE_DESK`, screenshots and UI tests) keeps a solid
+        // caret, so it is in every picture and the tests can always find it.
+        guard ProcessInfo.processInfo.environment["QUIRE_DESK"] == nil else {
+            watching = ExternalDisplayModel.shared.$selection.sink { [weak self] range in self?.selection = range }
+            return
+        }
         let timer = Timer(timeInterval: 0.55, repeats: true) { [weak self] _ in
             guard let self, self.caretIndex != nil else { return }
             self.caretView.alpha = self.caretView.alpha < 0.5 ? 1 : 0
